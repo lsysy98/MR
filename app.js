@@ -495,6 +495,16 @@ function collectionMonthOf(item) {
 function collectionText(item) {
   return collectionYearOf(item) + "년 " + collectionMonthOf(item) + "월";
 }
+function reportCollectionText(item) {
+  var year = collectionYearOf(item);
+  return (year === currentYear ? "" : year + "년 ") + collectionMonthOf(item) + "월 수거";
+}
+function reportCollectionBadge(item) {
+  var label = document.createElement("span");
+  label.className = "crm-collection";
+  label.textContent = reportCollectionText(item);
+  return label;
+}
 function normalizeClientName(value) {
   return String(value || "").trim().replace(/\s+/g, " ");
 }
@@ -2220,7 +2230,7 @@ async function setDailyCompleteFor(owner, targetDate, showDoneNotice) {
 async function markDailyComplete() {
   var owner = currentOwnerName();
   if (!owner) {
-    showNotice("작성하기에서 담당자 이름을 먼저 선택해주세요.", "danger");
+    showNotice("화면 위쪽에서 담당자 이름을 먼저 선택해주세요.", "danger");
     return;
   }
   var beforeStats = completionStats();
@@ -2374,7 +2384,7 @@ async function loadOwnerLeaveRows(owner) {
 async function openAnnualLeaveModal() {
   var owner = currentOwnerName();
   if (!owner) {
-    showNotice("작성하기에서 담당자 이름을 먼저 선택해주세요.", "danger");
+    showNotice("화면 위쪽에서 담당자 이름을 먼저 선택해주세요.", "danger");
     return;
   }
 
@@ -2401,7 +2411,7 @@ function closeAnnualLeaveModal() {
 async function saveAnnualLeaveRange() {
   var owner = currentOwnerName();
   if (!owner) {
-    showNotice("작성하기에서 담당자 이름을 먼저 선택해주세요.", "danger");
+    showNotice("화면 위쪽에서 담당자 이름을 먼저 선택해주세요.", "danger");
     return;
   }
 
@@ -2435,7 +2445,7 @@ async function saveAnnualLeaveRange() {
 async function deleteLeaveDates(dates) {
   var owner = currentOwnerName();
   if (!owner) {
-    showNotice("작성하기에서 담당자 이름을 먼저 선택해주세요.", "danger");
+    showNotice("화면 위쪽에서 담당자 이름을 먼저 선택해주세요.", "danger");
     return;
   }
   if (!dates.length) {
@@ -3431,6 +3441,7 @@ function reportCard(item, index) {
   client.textContent = item.client;
   clientWrap.appendChild(client);
   appendClientMeta(clientWrap, item);
+  clientWrap.appendChild(reportCollectionBadge(item));
   var amount = document.createElement("div");
   amount.className = "report-amount";
   amount.textContent = won(item.amount);
@@ -4197,6 +4208,7 @@ function renderMeetingCards(items) {
       info.appendChild(typeLabel);
       info.appendChild(productLabel);
       info.appendChild(dateLabel);
+      info.appendChild(reportCollectionBadge(item));
       left.appendChild(client);
       left.appendChild(info);
       var side = document.createElement("div");
@@ -4403,6 +4415,7 @@ function openMeetingPresentation(group) {
       productLabel.textContent = productShortLabel(item.product);
       clientMeta.appendChild(typeLabel);
       clientMeta.appendChild(productLabel);
+      clientMeta.appendChild(reportCollectionBadge(item));
       left.appendChild(clientName);
       left.appendChild(clientMeta);
       var right = document.createElement("strong");
@@ -5310,7 +5323,7 @@ if (meetingMonthPickerLabel) meetingMonthPickerLabel.addEventListener("click", f
 
 form.addEventListener("submit", async function(e) {
   e.preventDefault();
-  if (reportSaving) return;
+  if (reportSaving || !editingId) return;
 
   var owner = ownerInput.value.trim();
   if (!owner) {

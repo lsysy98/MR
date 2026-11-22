@@ -109,6 +109,7 @@ function performanceBranchDetails(branch, id) {
       name.textContent = item.client || '거래처명 미지정';
       clientWrap.appendChild(name);
       appendClientMeta(clientWrap, item);
+      clientWrap.appendChild(reportCollectionBadge(item));
       var amount = document.createElement('strong');
       amount.className = 'report-amount';
       amount.textContent = won(item.amount);

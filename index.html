@@ -2480,8 +2480,9 @@
   </style>
   <link rel="stylesheet" href="workspace.css?v=20261002-analytics-compact">
   <link rel="stylesheet" href="guide.css?v=2">
+  <link rel="stylesheet" href="crm-report.css?v=20261123">
 </head>
-<body class="view-form workspace">
+<body class="view-today workspace crm-workspace">
   <header class="workspace-topbar">
     <div class="header-top">
       <div class="workspace-brand">
@@ -2504,7 +2505,7 @@
       </div>
     </div>
     <div class="mobile-tabs" aria-label="화면 선택">
-      <button class="mobile-tab active" type="button" data-view="form"><i data-icon="pen-line" aria-hidden="true"></i><span>작성하기</span></button>
+      <button class="mobile-tab" type="button" data-view="form"><i data-icon="users" aria-hidden="true"></i><span>내 보고</span></button>
       <button class="mobile-tab" type="button" data-view="today"><i data-icon="calendar-days" aria-hidden="true"></i><span>일일현황</span></button>
       <button class="mobile-tab" type="button" data-view="dashboard"><i data-icon="chart-no-axes-combined" aria-hidden="true"></i><span>월간현황</span></button>
       <button class="mobile-tab" type="button" data-view="meeting"><i data-icon="presentation" aria-hidden="true"></i><span>회의자료</span></button>
@@ -3051,14 +3052,15 @@
       <footer><button class="btn primary" type="button" id="notificationEnable" disabled>알림 받기</button><div class="tools-actions"><button class="btn" type="button" id="notificationTest" disabled>시험 알림</button><button class="btn" type="button" id="notificationDisable" disabled>이 기기 알림 해제</button></div></footer>
     </section>
   </div>
-  <script src="app.js?v=20261111-client-duplicate"></script>
+  <script src="app.js?v=20261123-crm-report"></script>
   <script src="site-tools.js?v=20260918-notifications-4"></script>
   <script src="branch-headquarters.js?v=20260929-all-owner-branches"></script>
-  <script src="analytics.js?v=20261002-analytics-compact"></script>
+  <script src="analytics.js?v=20261123-collection-label"></script>
   <script src="workspace.js?v=20261018-sales-plan"></script>
   <link rel="stylesheet" href="sales-plan.css?v=20261018">
   <script src="sales-plan-clients.js?v=20261018"></script>
   <script src="sales-plan.js?v=20261103-team-goals"></script>
+  <script src="crm-report.js?v=20261123"></script>
 </body>
 </html>
 
