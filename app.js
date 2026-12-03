@@ -293,17 +293,22 @@ function selectedWeekAnchorText() {
 }
 function weekLabelFromStart(startText) {
   var info = weekMonthInfo(startText);
-  var first = new Date(info.year, info.month - 1, 1);
-  var firstWeekStart = startOfWeekDate(first);
-  var weekStart = parseDateText(startText || selectedWeekStart);
-  var weekNo = Math.floor((weekStart - firstWeekStart) / (7 * 24 * 60 * 60 * 1000)) + 1;
-  return info.month + "월 " + weekNo + "주차";
+  var range = weeklyReportingRange(startText || selectedWeekStart);
+  var firstWeek = weekNumberOfDateInMonth(range.start, info);
+  return info.month + "월 " + firstWeek + "주차";
 }
 function weekNumberOfDateInMonth(value, info) {
   var d = parseDateText(value);
   var first = new Date(info.year, info.month - 1, 1);
-  var firstOffset = (first.getDay() + 6) % 7;
-  return Math.ceil((d.getDate() + firstOffset) / 7);
+  while (!isWeekdayDate(first)) first = addDays(first, 1);
+  var firstMonday = startOfWeekDate(first);
+  // A partial month-opening week belongs to the previous month's report.
+  var firstRange = weeklyReportingRange(dateText(firstMonday));
+  if (parseDateText(firstRange.start) < first) firstMonday = addDays(firstMonday, 7);
+  var monday = startOfWeekDate(d);
+  var days = (Date.UTC(monday.getFullYear(), monday.getMonth(), monday.getDate()) -
+    Date.UTC(firstMonday.getFullYear(), firstMonday.getMonth(), firstMonday.getDate())) / 86400000;
+  return Math.max(1, Math.floor(days / 7) + 1);
 }
 function weekMonthInfo(startText) {
   var base = parseDateText(weeklyReportingRange(startText || selectedWeekStart).start);
@@ -376,9 +381,8 @@ function nextWeekdayText(value, delta) {
   return dateText(cursor);
 }
 function moveSelectedWeek(delta) {
-  var range = monthBoundedWeekRange();
-  var edge = delta > 0 ? range.end : range.start;
-  setSelectedWeekByDate(nextWeekdayText(edge, delta));
+  var nextStart = addDays(parseDateText(selectedWeekStart), delta * 7);
+  setSelectedWeekByDate(dateText(nextStart));
   setDefaultWeeklyReportRange();
   openedTeamOwner = "";
   render();
@@ -1864,13 +1868,12 @@ function weekRange() {
   return weeklyReportingRange(selectedWeekStart);
 }
 function weeklyReportingRange(startText) {
-  var start = startOfWeekDate(parseDateText(startText));
+  var start = startOfWeekDate(parseDateText(startText || selectedWeekStart));
   var end = addDays(start, 4);
   var monthEnd = new Date(start.getFullYear(), start.getMonth() + 1, 0);
   if (end > monthEnd) {
     end = monthEnd;
   } else {
-    // Carry the new month's deferred days into its next full reporting week.
     var previousStart = addDays(start, -7);
     var previousEnd = addDays(previousStart, 4);
     var previousMonthEnd = new Date(previousStart.getFullYear(), previousStart.getMonth() + 1, 0);
