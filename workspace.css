@@ -307,6 +307,10 @@ body.workspace { background: var(--bg); font-family: "Segoe UI", "Malgun Gothic"
 .screenshot-heading strong { font-size: 17px; flex: 1; }
 .screenshot-heading .btn { width: 40px; height: 40px; padding: 8px; flex: 0 0 40px; }
 .screenshot-dialog svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; flex-shrink: 0; }
+.screenshot-week-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; flex-shrink: 0; }
+.screenshot-week-dates[hidden], .screenshot-dialog.is-expanded .screenshot-week-dates { display: none; }
+.screenshot-week-dates label { gap: 4px; min-width: 0; font-size: 13px; }
+#screenshotWeekDates .btn { width: 100%; min-width: 0; min-height: 40px; padding-inline: 7px; font-size: 13px; }
 .screenshot-image-scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .screenshot-image-scroll img { display: block; width: 100%; height: auto; -webkit-touch-callout: default; user-select: auto; }
 #screenshotMessage { margin: 0; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; flex-shrink: 0; }
@@ -350,7 +354,8 @@ body.workspace { background: var(--bg); font-family: "Segoe UI", "Malgun Gothic"
 .workspace .product-option { background: #fff; border-color: var(--line); border-radius: 5px; color: #61747c; }
 .workspace .product-option.active { background: var(--green-soft); border-color: var(--accent-line); color: var(--green); }
 .workspace .calendar-day { color: #5d717b; border-color: transparent; font-size: 15px; font-weight: 500; border-radius: 5px; }
-.workspace .calendar-day.holiday, .workspace .calendar-day.weekend { color: #b46b76; background: #fcf6f7; border-color: transparent; }
+.workspace .calendar-day:not(.adjacent-month) { color: #26353c; font-weight: 700; }
+.workspace .calendar-day:is(.holiday, .weekend):not(.adjacent-month) { color: #a84752; background: #fcf6f7; }
 .workspace .calendar-day.workday { background: #eff7f3; border-color: transparent; color: #398976; }
 .workspace .calendar-day.today { border-color: var(--accent-line); }
 .workspace .calendar-day.in-range { color: var(--green); background: var(--accent-soft); border-color: transparent; }

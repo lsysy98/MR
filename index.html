@@ -1137,9 +1137,8 @@
       font-weight: 800;
       cursor: pointer;
     }
-    .calendar-day.blank { border-color: transparent; background: transparent; cursor: default; }
-    .calendar-day.holiday, .calendar-day.weekend { background: #fff1f1; border-color: #efc8c8; color: #c24141; }
     .calendar-day.workday { background: #ecf9f3; border-color: #98d8bf; color: #0f5b47; }
+    .calendar-day.adjacent-month:not(.selected) { opacity: .43; }
     .calendar-day.today { border-color: var(--green); }
     .calendar-day.in-range { background: #fff0e6; border-color: #f3c5a4; color: #c64e13; }
     .calendar-day.range-start, .calendar-day.range-end { background: var(--green); border-color: var(--green); color: #fff; }
@@ -1371,10 +1370,11 @@
     }
     .weekly-report-box h3 { margin: 0; font-size: 17px; }
     .weekly-report-box p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
-    .weekly-report-range { display: none; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .weekly-report-range.active { display: grid; }
+    .weekly-report-range, .weekly-capture-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .weekly-period-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .weekly-period-heading .btn { min-height: 32px; font-size: 12px; }
     .weekly-report-range label { gap: 5px; font-size: 12px; }
-    .weekly-report-range input { min-height: 40px; }
+    .weekly-report-range input { min-height: 40px; font-size: 13px; width: 100%; }
     .weekly-report-preview {
       margin: 0;
       max-height: 280px;
@@ -2478,7 +2478,7 @@
     }
 
   </style>
-  <link rel="stylesheet" href="workspace.css?v=20261002-analytics-compact">
+  <link rel="stylesheet" href="workspace.css?v=20261205-weekly-dates">
   <link rel="stylesheet" href="guide.css?v=2">
   <link rel="stylesheet" href="crm-report.css?v=20261123">
 </head>
@@ -2685,7 +2685,6 @@
               <button class="btn" type="button" id="completeDayBtn">내 보고 완료</button>
               <button class="btn" type="button" id="leaveDayBtn">연차 설정</button>
               <button class="btn" type="button" id="dayScreenshotBtn">스크린샷 저장</button>
-              <button class="btn" type="button" id="weekScreenshotBtn">스크린샷 저장</button>
             </div>
             <small style="color:var(--muted);line-height:1.5">연차자를 제외한 전원이 보고를 완료하면 캡처 안내가 뜹니다. 안내창에서 보고 이미지를 저장하거나 공유할 수 있어요.</small>
           </div>
@@ -2848,10 +2847,16 @@
     <div class="weekly-report-box" role="dialog" aria-modal="true" aria-labelledby="weeklyReportTitle">
       <h3 id="weeklyReportTitle">카톡 보고 문구</h3>
       <p>아래 문구를 확인한 뒤 복사해서 카톡에 붙여넣으면 됩니다.</p>
-      <button class="btn" type="button" id="weeklyDateToggleBtn">날짜 설정</button>
-      <div class="weekly-report-range" id="weeklyReportRange">
-        <label>보고 시작일<span class="date-input-wrap"><input id="weeklyReportStart" type="text" readonly></span></label>
-        <label>보고 종료일<span class="date-input-wrap"><input id="weeklyReportEnd" type="text" readonly></span></label>
+      <div role="group" aria-label="날짜 설정">
+        <div hidden>
+          <input id="weeklyReportStart" type="hidden">
+          <input id="weeklyReportEnd" type="hidden">
+        </div>
+        <div class="weekly-report-range">
+          <label>시작일<button class="btn" id="weeklyCopyStart" type="button"></button></label>
+          <label>종료일<button class="btn" id="weeklyCopyEnd" type="button"></button></label>
+        </div>
+        <label id="weeklyPriorMonthOption"><span><input type="checkbox" id="weeklyIncludePriorMonth" style="width: auto; min-height: 0"> <span id="weeklyPriorDates"></span> 실적도 <span id="weeklyCumulativeMonth"></span>월 누적에 포함</span></label>
       </div>
       <pre class="weekly-report-preview" id="weeklyReportPreview"></pre>
       <div class="weekly-report-actions">
@@ -3004,6 +3009,10 @@
       <button class="btn" id="screenshotExpandBtn" type="button" aria-label="크게 보기" title="크게 보기"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/workspace-icons.svg#maximize2"></use></svg></button>
       <button class="btn" id="screenshotCloseBtn" type="button" aria-label="캡처 닫기" title="닫기"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/workspace-icons.svg#x"></use></svg></button>
     </div>
+    <div class="screenshot-week-dates" id="screenshotWeekDates" role="group" aria-label="주간 캡처 기간" hidden>
+      <label>시작일<button class="btn" id="screenshotWeekStart" type="button" aria-haspopup="dialog"></button></label>
+      <label>종료일<button class="btn" id="screenshotWeekEnd" type="button" aria-haspopup="dialog"></button></label>
+    </div>
     <div class="screenshot-image-scroll"><img id="screenshotImage" alt="보고 현황 캡처"></div>
     <p id="screenshotMessage" role="status" aria-live="polite"></p>
     <div class="screenshot-actions">
@@ -3052,7 +3061,7 @@
       <footer><button class="btn primary" type="button" id="notificationEnable" disabled>알림 받기</button><div class="tools-actions"><button class="btn" type="button" id="notificationTest" disabled>시험 알림</button><button class="btn" type="button" id="notificationDisable" disabled>이 기기 알림 해제</button></div></footer>
     </section>
   </div>
-  <script src="app.js?v=20261203-report-week-label"></script>
+  <script src="app.js?v=20261205-weekly-dates"></script>
   <script src="site-tools.js?v=20260918-notifications-4"></script>
   <script src="branch-headquarters.js?v=20260929-all-owner-branches"></script>
   <script src="analytics.js?v=20261123-collection-label"></script>

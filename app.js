@@ -289,38 +289,26 @@ function setSelectedWeekByDate(value) {
   if (teamWeekPicker) teamWeekPicker.value = dateText(date);
 }
 function selectedWeekAnchorText() {
-  return monthBoundedWeekRange().start;
+  return selectedWeekStart;
 }
 function weekLabelFromStart(startText) {
   var info = weekMonthInfo(startText);
-  var range = weeklyReportingRange(startText || selectedWeekStart);
-  var firstWeek = weekNumberOfDateInMonth(range.start, info);
-  return info.month + "월 " + firstWeek + "주차";
+  var range = weeklyReportingRange(startText);
+  return info.month + "월 " + weekNumberOfDateInMonth(range.end, info) + "주차";
 }
 function weekNumberOfDateInMonth(value, info) {
   var d = parseDateText(value);
   var first = new Date(info.year, info.month - 1, 1);
   while (!isWeekdayDate(first)) first = addDays(first, 1);
   var firstMonday = startOfWeekDate(first);
-  // A partial month-opening week belongs to the previous month's report.
-  var firstRange = weeklyReportingRange(dateText(firstMonday));
-  if (parseDateText(firstRange.start) < first) firstMonday = addDays(firstMonday, 7);
   var monday = startOfWeekDate(d);
   var days = (Date.UTC(monday.getFullYear(), monday.getMonth(), monday.getDate()) -
     Date.UTC(firstMonday.getFullYear(), firstMonday.getMonth(), firstMonday.getDate())) / 86400000;
   return Math.max(1, Math.floor(days / 7) + 1);
 }
 function weekMonthInfo(startText) {
-  var base = parseDateText(weeklyReportingRange(startText || selectedWeekStart).start);
+  var base = parseDateText(weeklyReportingRange(startText).end);
   return { year: base.getFullYear(), month: base.getMonth() + 1 };
-}
-function clampDateToMonth(value, info) {
-  var date = parseDateText(value);
-  var first = new Date(info.year, info.month - 1, 1);
-  var last = new Date(info.year, info.month, 0);
-  if (date < first) date = first;
-  if (date > last) date = last;
-  return dateText(date);
 }
 function weekNumberOfDate(value) {
   var d = parseDateText(value);
@@ -410,28 +398,24 @@ function shouldCaptureWeeklyForDate(value) {
   var rest = remainingWeekdaysAfter(value);
   return rest.length > 0 && rest.every(isNonWorkingDateText);
 }
-function weeklyCaptureMessage(value) {
-  if (isFridayDate(value)) return "금요일이니 주간 보고를 캡쳐합니다.";
-  return "이번 주 남은 평일이 휴일이므로 주간 보고를 캡쳐합니다.";
-}
 function downloadResolvedScreenshot() {
-  var isWeekly = shouldCaptureWeeklyForDate(selectedTeamDate);
-  var message = "스크린샷을 저장합니다.";
-  if (isWeekly) message += " " + weeklyCaptureMessage(selectedTeamDate);
-  showNotice(message, "", "저장", function() {
+  var reportDate = selectedTeamDate;
+  var isWeekly = shouldCaptureWeeklyForDate(reportDate);
+  showNotice("스크린샷을 저장합니다.", "", "저장", function() {
     hideNotice();
     if (isWeekly) {
-      downloadWeekScreenshot();
+      openWeeklyCaptureForDate(reportDate);
     } else {
       downloadDayScreenshot();
     }
   });
 }
 function showAllResolvedNotice() {
-  if (shouldCaptureWeeklyForDate(selectedTeamDate)) {
-    showNotice("모든 담당자의 일일보고가 완료되었습니다. " + weeklyCaptureMessage(selectedTeamDate), "", "주간 캡쳐 저장", function() {
+  var reportDate = selectedTeamDate;
+  if (shouldCaptureWeeklyForDate(reportDate)) {
+    showNotice("모든 담당자의 일일보고가 완료되었습니다.", "", "스크린샷 저장", function() {
       hideNotice();
-      downloadWeekScreenshot();
+      openWeeklyCaptureForDate(reportDate);
     }, true, true);
   } else {
     showNotice("모든 담당자의 일일보고가 완료되었습니다.", "", "스크린샷 저장", function() {
@@ -439,6 +423,11 @@ function showAllResolvedNotice() {
       downloadDayScreenshot();
     }, true, true);
   }
+}
+function openWeeklyCaptureForDate(reportDate) {
+  var week = weeklyReportingRange(reportDate);
+  var range = week.start === selectedWeekStart ? weeklyReportRange() : weeklyRangeWithMonth(week.start, week.end);
+  saveWeekScreenshot(range, week.start);
 }
 function nextCollectionMonth(d) {
   var year = d.getFullYear();
@@ -1197,6 +1186,7 @@ function closeCalendar() {
   if (!calendarOverlay) return;
   calendarOverlay.classList.remove("active");
   calendarOverlay.setAttribute("aria-hidden", "true");
+  if (calendarOverlay.parentElement.id === "screenshotDialog") document.body.appendChild(calendarOverlay);
   exhibitionCalendarDateSet = {};
   updateCalendarActionState();
 }
@@ -1218,6 +1208,9 @@ function selectedCalendarDateText() {
   if (calendarMode === "leaveEnd") return leaveDateValue(leaveEndDate) || selectedTeamDate;
   if (calendarMode === "weeklyStart") return leaveDateValue(weeklyReportStart) || selectedTeamDate;
   if (calendarMode === "weeklyEnd") return leaveDateValue(weeklyReportEnd) || selectedTeamDate;
+  if (calendarMode === "captureStart" || calendarMode === "captureEnd") {
+    return document.getElementById(calendarMode === "captureStart" ? "screenshotWeekStart" : "screenshotWeekEnd").value;
+  }
   if (calendarMode === "holidayDate") return leaveDateValue(holidayDateInput) || todayText;
   if (calendarMode === "exhibitionDate") return leaveDateValue(exhibitionDateInput) || todayText;
   if (calendarMode === "exhibitionEndDate") return leaveDateValue(exhibitionEndDateInput) || leaveDateValue(exhibitionDateInput) || todayText;
@@ -1236,7 +1229,15 @@ function confirmExhibitionDateSelection() {
   showNotice("설정되었습니다.");
 }
 function applyCalendarDate(selectedKey) {
-  if (["formDate", "day", "weeklyStart", "weeklyEnd"].indexOf(calendarMode) >= 0 && isNonWorkingDateText(selectedKey)) {
+  if (calendarMode === "captureStart" || calendarMode === "captureEnd") {
+    var field = document.getElementById(calendarMode === "captureStart" ? "screenshotWeekStart" : "screenshotWeekEnd");
+    field.value = selectedKey;
+    closeCalendar();
+    field.dispatchEvent(new Event("change"));
+    field.focus();
+    return;
+  }
+  if (["formDate", "day"].indexOf(calendarMode) >= 0 && isNonWorkingDateText(selectedKey)) {
     showNotice(nonWorkingBlockMessage(), "danger");
     return;
   }
@@ -1278,19 +1279,21 @@ function applyCalendarDate(selectedKey) {
     }
     closeCalendar();
   } else if (calendarMode === "weeklyStart") {
-    setLeaveDateInput(weeklyReportStart, selectedKey);
+    weeklyReportStart.value = selectedKey;
     if (weeklyReportEnd && (!leaveDateValue(weeklyReportEnd) || leaveDateValue(weeklyReportEnd) < selectedKey)) {
-      setLeaveDateInput(weeklyReportEnd, selectedKey);
+      weeklyReportEnd.value = selectedKey;
     }
-    updateWeeklyReportPreview();
     closeCalendar();
+    openedTeamOwner = "";
+    render();
   } else if (calendarMode === "weeklyEnd") {
-    setLeaveDateInput(weeklyReportEnd, selectedKey);
+    weeklyReportEnd.value = selectedKey;
     if (weeklyReportStart && leaveDateValue(weeklyReportStart) && selectedKey < leaveDateValue(weeklyReportStart)) {
-      setLeaveDateInput(weeklyReportStart, selectedKey);
+      weeklyReportStart.value = selectedKey;
     }
-    updateWeeklyReportPreview();
     closeCalendar();
+    openedTeamOwner = "";
+    render();
   } else if (calendarMode === "week") {
     setSelectedWeekByDate(selectedKey);
     setDefaultWeeklyReportRange();
@@ -1320,20 +1323,18 @@ function renderCalendar() {
 
   var first = new Date(year, month, 1);
   var lastDay = new Date(year, month + 1, 0).getDate();
-  for (var blank = 0; blank < first.getDay(); blank += 1) {
-    var empty = document.createElement("button");
-    empty.type = "button";
-    empty.className = "calendar-day blank";
-    empty.disabled = true;
-    calendarDays.appendChild(empty);
-  }
-  for (var day = 1; day <= lastDay; day += 1) {
+  var leading = first.getDay();
+  var cells = Math.ceil((leading + lastDay) / 7) * 7;
+  for (var day = 1 - leading; day <= cells - leading; day += 1) {
     var d = new Date(year, month, day);
     var key = dateText(d);
     var btn = document.createElement("button");
     btn.type = "button";
     btn.className = "calendar-day";
-    btn.textContent = String(day);
+    btn.textContent = String(d.getDate());
+    btn.dataset.date = key;
+    btn.setAttribute("aria-label", dayLabel(key));
+    if (d.getMonth() !== month) btn.classList.add("adjacent-month");
     var override = calendarDayOverride(key);
     if (override && override.label) btn.title = override.label;
     if (isManualWorkdayDateText(key)) {
@@ -1869,47 +1870,16 @@ function weekRange() {
 }
 function weeklyReportingRange(startText) {
   var start = startOfWeekDate(parseDateText(startText || selectedWeekStart));
-  var end = addDays(start, 4);
-  var monthEnd = new Date(start.getFullYear(), start.getMonth() + 1, 0);
-  if (end > monthEnd) {
-    end = monthEnd;
-  } else {
-    var previousStart = addDays(start, -7);
-    var previousEnd = addDays(previousStart, 4);
-    var previousMonthEnd = new Date(previousStart.getFullYear(), previousStart.getMonth() + 1, 0);
-    if (previousEnd > previousMonthEnd) start = addDays(previousMonthEnd, 1);
-  }
-  return { start: dateText(start), end: dateText(end) };
-}
-function monthBoundedWeekRange() {
-  var range = weekRange();
-  var info = weekMonthInfo(selectedWeekStart);
-  return {
-    start: clampDateToMonth(range.start, info),
-    end: clampDateToMonth(range.end, info),
-    year: info.year,
-    month: info.month
-  };
-}
-function defaultWeeklyReportRange() {
-  var range = weekRange();
-  var info = weekMonthInfo(selectedWeekStart);
-  return {
-    start: range.start,
-    end: range.end,
-    year: info.year,
-    month: info.month
-  };
+  return { start: dateText(start), end: dateText(addDays(start, 4)) };
 }
 function setDefaultWeeklyReportRange() {
   if (!weeklyReportStart || !weeklyReportEnd) return;
-  var range = defaultWeeklyReportRange();
-  setLeaveDateInput(weeklyReportStart, range.start);
-  setLeaveDateInput(weeklyReportEnd, range.end);
-  updateWeeklyReportPreview();
+  var range = weekRange();
+  weeklyReportStart.value = range.start;
+  weeklyReportEnd.value = range.end;
 }
 function weeklyReportRange() {
-  var defaults = defaultWeeklyReportRange();
+  var defaults = weekRange();
   var start = leaveDateValue(weeklyReportStart) || defaults.start;
   var end = leaveDateValue(weeklyReportEnd) || defaults.end;
   if (end < start) {
@@ -1917,18 +1887,20 @@ function weeklyReportRange() {
     start = end;
     end = temp;
   }
-  return { start: start, end: end, year: defaults.year, month: defaults.month };
+  return weeklyRangeWithMonth(start, end);
+}
+function weeklyRangeWithMonth(start, end) {
+  var reportMonth = parseDateText(end);
+  return { start: start, end: end, year: reportMonth.getFullYear(), month: reportMonth.getMonth() + 1 };
+}
+function usesDefaultWeeklyDates(range, weekStart) {
+  var defaults = weeklyReportingRange(weekStart);
+  return range.start === defaults.start && range.end === defaults.end;
 }
 function teamPeriodItems() {
-  var range = monthBoundedWeekRange();
+  if (selectedTeamPeriod === "week") return dateRangeItems(weeklyReportRange());
   return reports.filter(function(item) {
-    if (ownerNames.indexOf(item.owner) < 0) return false;
-    if (selectedTeamPeriod === "week") {
-      return item.date >= range.start &&
-        item.date <= range.end &&
-        isBusinessDate(parseDateText(item.date));
-    }
-    return item.date === selectedTeamDate;
+    return ownerNames.indexOf(item.owner) >= 0 && item.date === selectedTeamDate;
   });
 }
 function dateRangeItems(range) {
@@ -1996,6 +1968,10 @@ function weeklyReportText() {
   var weekItems = dateRangeItems(range);
   var weekSummary = summarize(weekItems);
   var monthItems = reportDateMonthItems(range.year, range.month, range.end);
+  if (typeof document !== "undefined" && document.getElementById("weeklyIncludePriorMonth").checked) {
+    var monthStart = dateText(new Date(range.year, range.month - 1, 1));
+    monthItems = monthItems.concat(weekItems.filter(function(item) { return item.date < monthStart; }));
+  }
   var monthSummary = summarize(monthItems);
   var targetAmount = teamMonthlyTarget();
   var startDate = parseDateText(range.start);
@@ -2026,7 +2002,8 @@ function weeklyReportText() {
 
   return [
     "< 수도권팀 주간보고 >",
-    "*" + koreanMonthDay(range.start, true) + " ~ " + koreanMonthDay(range.end, endIncludesMonth) + " (" + weekNumbersText(range.start, range.end) + ")",
+    "*" + koreanMonthDay(range.start, true) + " ~ " + koreanMonthDay(range.end, endIncludesMonth) +
+      (usesDefaultWeeklyDates(range) ? " (" + weekNumberOfDateInMonth(range.end, range) + "주차)" : ""),
     "",
     "주간 누적 신규 " + weekSummary.new.count + "건 / 증대 " + weekSummary.growth.count + "건",
     "누적 매출합 " + reportWonMan(weekSummary.total.amount) + " /",
@@ -2047,6 +2024,23 @@ function weeklyReportText() {
 }
 function updateWeeklyReportPreview() {
   if (!weeklyReportPreview) return;
+  var range = weeklyReportRange();
+  var lastPriorDate = dateText(new Date(range.year, range.month - 1, 0));
+  var hasPriorDates = range.start <= lastPriorDate;
+  var option = document.getElementById("weeklyPriorMonthOption");
+  option.style.display = hasPriorDates ? "" : "none";
+  if (hasPriorDates) {
+    var label = koreanMonthDay(range.start, true);
+    if (range.start !== lastPriorDate) {
+      var sameMonth = range.start.slice(0, 7) === lastPriorDate.slice(0, 7);
+      if (sameMonth) label = label.slice(0, -1);
+      label += (sameMonth ? "~" : " ~ ") + koreanMonthDay(lastPriorDate, !sameMonth);
+    }
+    document.getElementById("weeklyPriorDates").textContent = label;
+  }
+  document.getElementById("weeklyCumulativeMonth").textContent = range.month;
+  document.getElementById("weeklyCopyStart").textContent = range.start;
+  document.getElementById("weeklyCopyEnd").textContent = range.end;
   weeklyReportPreview.textContent = weeklyReportText();
 }
 function refreshWeeklyReportPreviewWithLeaves() {
@@ -2056,26 +2050,16 @@ function refreshWeeklyReportPreviewWithLeaves() {
 }
 function openWeeklyReportPanel() {
   if (!weeklyReportPanel) return;
-  if (!weeklyReportPanel.classList.contains("active")) {
-    setDefaultWeeklyReportRange();
-    if (weeklyReportRangeBox) weeklyReportRangeBox.classList.remove("active");
-    if (weeklyDateToggleBtn) weeklyDateToggleBtn.textContent = "날짜 설정";
-  }
   weeklyReportPanel.classList.add("active");
   weeklyReportPanel.setAttribute("aria-hidden", "false");
   updateWeeklyReportPreview();
 }
+document.getElementById("weeklyIncludePriorMonth").addEventListener("change", updateWeeklyReportPreview);
+document.getElementById("weeklyCopyStart").onclick = function() { openCalendar("weeklyStart", weeklyReportRange().start); };
+document.getElementById("weeklyCopyEnd").onclick = function() { openCalendar("weeklyEnd", weeklyReportRange().end); };
 function closeWeeklyReportPanel() {
   if (weeklyReportPanel) weeklyReportPanel.classList.remove("active");
   if (weeklyReportPanel) weeklyReportPanel.setAttribute("aria-hidden", "true");
-  if (weeklyReportRangeBox) weeklyReportRangeBox.classList.remove("active");
-  if (weeklyDateToggleBtn) weeklyDateToggleBtn.textContent = "날짜 설정";
-}
-function toggleWeeklyDateSettings() {
-  if (!weeklyReportRangeBox) return;
-  var open = !weeklyReportRangeBox.classList.contains("active");
-  weeklyReportRangeBox.classList.toggle("active", open);
-  if (weeklyDateToggleBtn) weeklyDateToggleBtn.textContent = open ? "날짜 설정 닫기" : "날짜 설정";
 }
 async function copyWeeklyReportText() {
   var text = weeklyReportText();
@@ -4469,10 +4453,10 @@ function teamGroupsForScreenshot(items) {
     return ownerNames.indexOf(a.owner) - ownerNames.indexOf(b.owner);
   });
 }
-function downloadCanvas(canvas, filename) {
+function screenshotImageUrl(canvas) {
   var imageUrl = canvas.toDataURL("image/png");
   if (imageUrl.indexOf("data:image/png;base64,") !== 0) throw new Error("PNG 생성 실패");
-  openScreenshotPreview(imageUrl, filename);
+  return imageUrl;
 }
 function downloadScreenshotImage(imageUrl, filename) {
   var link = document.createElement("a");
@@ -4482,30 +4466,69 @@ function downloadScreenshotImage(imageUrl, filename) {
   link.click();
   link.remove();
 }
-function openScreenshotPreview(imageUrl, filename) {
+function openScreenshotPreview(imageUrl, filename, week) {
   var dialog = document.getElementById("screenshotDialog");
   var image = document.getElementById("screenshotImage");
   var message = document.getElementById("screenshotMessage");
   var shareButton = document.getElementById("screenshotShareBtn");
   var expandButton = document.getElementById("screenshotExpandBtn");
   var closeButton = document.getElementById("screenshotCloseBtn");
+  var downloadButton = document.getElementById("screenshotDownloadBtn");
+  var dateFields = document.getElementById("screenshotWeekDates");
+  var startInput = document.getElementById("screenshotWeekStart");
+  var endInput = document.getElementById("screenshotWeekEnd");
   var file = null;
-  try {
-    if (typeof navigator.share === "function" && typeof navigator.canShare === "function") {
-      var binary = atob(imageUrl.split(",")[1]);
-      var bytes = new Uint8Array(binary.length);
-      for (var i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-      var candidate = new File([bytes], filename, { type: "image/png" });
-      if (navigator.canShare({ files: [candidate] })) file = candidate;
-    }
-  } catch (error) {
+  function setImage(nextUrl, nextFilename) {
+    imageUrl = nextUrl;
+    filename = nextFilename;
     file = null;
+    try {
+      if (typeof navigator.share === "function" && typeof navigator.canShare === "function") {
+        var binary = atob(imageUrl.split(",")[1]);
+        var bytes = new Uint8Array(binary.length);
+        for (var i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+        var candidate = new File([bytes], filename, { type: "image/png" });
+        if (navigator.canShare({ files: [candidate] })) file = candidate;
+      }
+    } catch (error) {
+      file = null;
+    }
+    image.src = imageUrl;
+    image.alt = filename.replace(/\.png$/, "");
+    message.textContent = "";
+    shareButton.hidden = !file;
+    shareButton.disabled = false;
+    downloadButton.disabled = false;
   }
-  image.src = imageUrl;
-  image.alt = filename.replace(/\.png$/, "");
-  message.textContent = "";
-  shareButton.hidden = !file;
-  shareButton.disabled = false;
+  function updateWeekImage() {
+    startInput.textContent = startInput.value;
+    endInput.textContent = endInput.value;
+    shareButton.disabled = true;
+    downloadButton.disabled = true;
+    if (!startInput.value || !endInput.value || endInput.value < startInput.value) {
+      message.textContent = "시작일과 종료일을 순서대로 선택해 주세요.";
+      return;
+    }
+    var range = weeklyRangeWithMonth(startInput.value, endInput.value);
+    try {
+      setImage(screenshotImageUrl(makeTeamScreenshot("week", range, week.anchor)), weekCaptureFilename(range));
+    } catch (error) {
+      message.textContent = "캡처를 갱신하지 못했습니다. 날짜를 다시 선택해 주세요.";
+    }
+  }
+  dateFields.hidden = !week;
+  startInput.value = week ? week.range.start : "";
+  endInput.value = week ? week.range.end : "";
+  startInput.textContent = startInput.value;
+  endInput.textContent = endInput.value;
+  function pickCaptureDate(mode, field) {
+    dialog.appendChild(calendarOverlay);
+    openCalendar(mode, field.value);
+  }
+  startInput.onclick = function() { pickCaptureDate("captureStart", startInput); };
+  endInput.onclick = function() { pickCaptureDate("captureEnd", endInput); };
+  startInput.onchange = endInput.onchange = week ? updateWeekImage : null;
+  setImage(imageUrl, filename);
   function setExpanded(expanded) {
     dialog.classList.toggle("is-expanded", expanded);
     closeButton.setAttribute("aria-label", expanded ? "크게 보기 닫기" : "캡처 닫기");
@@ -4515,22 +4538,29 @@ function openScreenshotPreview(imageUrl, filename) {
   setExpanded(false);
   expandButton.onclick = function() { setExpanded(true); };
   dialog.oncancel = function(event) {
+    if (calendarOverlay.parentElement === dialog) {
+      event.preventDefault();
+      closeCalendar();
+      return;
+    }
     if (dialog.classList.contains("is-expanded")) {
       event.preventDefault();
       setExpanded(false);
     }
   };
   dialog.onclose = function() {
+    if (calendarOverlay.parentElement === dialog) closeCalendar();
     setExpanded(false);
     image.removeAttribute("src");
     shareButton.onclick = null;
-    document.getElementById("screenshotDownloadBtn").onclick = null;
+    downloadButton.onclick = null;
+    startInput.onchange = endInput.onchange = null;
   };
   closeButton.onclick = function() {
     if (dialog.classList.contains("is-expanded")) setExpanded(false);
     else dialog.close();
   };
-  document.getElementById("screenshotDownloadBtn").onclick = function() {
+  downloadButton.onclick = function() {
     try {
       downloadScreenshotImage(imageUrl, filename);
     } catch (error) {
@@ -4540,6 +4570,7 @@ function openScreenshotPreview(imageUrl, filename) {
   async function shareImage() {
     if (!file || shareButton.disabled) return;
     shareButton.disabled = true;
+    startInput.disabled = endInput.disabled = true;
     message.textContent = "";
     try {
       await navigator.share({ files: [file] });
@@ -4547,22 +4578,16 @@ function openScreenshotPreview(imageUrl, filename) {
       message.textContent = error && error.name === "AbortError" ? "" : "공유 창을 열지 못했습니다. 캡처 이미지는 유지됩니다.";
     } finally {
       shareButton.disabled = false;
+      startInput.disabled = endInput.disabled = false;
     }
   }
   shareButton.onclick = shareImage;
   dialog.showModal();
 }
-function makeTeamScreenshot(period) {
+function makeTeamScreenshot(period, range, weekStart) {
   var isWeek = period === "week";
-  var range = monthBoundedWeekRange();
-  var items = reports.filter(function(item) {
-    if (ownerNames.indexOf(item.owner) < 0) return false;
-    if (isWeek) {
-      return item.date >= range.start &&
-        item.date <= range.end &&
-        isBusinessDate(parseDateText(item.date));
-    }
-    return item.date === selectedTeamDate;
+  var items = isWeek ? dateRangeItems(range) : reports.filter(function(item) {
+    return ownerNames.indexOf(item.owner) >= 0 && item.date === selectedTeamDate;
   });
   var summary = summarize(items);
   var groups = teamGroupsForScreenshot(items);
@@ -4602,7 +4627,8 @@ function makeTeamScreenshot(period) {
   text("수도권팀", width - 22, 30, 12, colors.muted, 600, 100, "right");
   text(isWeek ? "주간현황" : "일일현황", 22, 67, 26, colors.text, 750);
   var periodLabel = isWeek
-    ? weekLabelFromStart(selectedWeekStart) + " · " + range.start.replace(/-/g, ".") + " ~ " + range.end.slice(5).replace(/-/g, ".")
+    ? (usesDefaultWeeklyDates(range, weekStart) ? weekLabelFromStart(weekStart) + " · " : "") +
+      range.start.replace(/-/g, ".") + " ~ " + range.end.replace(/-/g, ".")
     : dayLabel(selectedTeamDate);
   text(periodLabel, 22, 92, 13, colors.muted, 500, width - 44);
   rule(110);
@@ -4655,15 +4681,22 @@ function downloadDayScreenshot() {
   saveTeamScreenshot("day", "일일현황-" + selectedTeamDate + ".png");
 }
 function downloadWeekScreenshot() {
-  saveTeamScreenshot("week", "주간현황-" + weekLabelFromStart(selectedWeekStart).replace(/\s+/g, "") + ".png");
+  saveWeekScreenshot(weeklyReportRange(), selectedWeekStart);
 }
-function saveTeamScreenshot(period, filename) {
+function weekCaptureFilename(range) {
+  return "주간현황-" + range.start + "_" + range.end + ".png";
+}
+function saveWeekScreenshot(range, weekStart) {
+  saveTeamScreenshot("week", weekCaptureFilename(range), { range: range, anchor: weekStart });
+}
+function saveTeamScreenshot(period, filename, week) {
   try {
-    downloadCanvas(makeTeamScreenshot(period), filename);
+    var canvas = makeTeamScreenshot(period, week && week.range, week && week.anchor);
+    openScreenshotPreview(screenshotImageUrl(canvas), filename, week);
   } catch (error) {
     showNotice("캡처 이미지를 만들지 못했습니다.", "danger", "다시 시도", function() {
       hideNotice();
-      saveTeamScreenshot(period, filename);
+      saveTeamScreenshot(period, filename, week);
     });
   }
 }
@@ -5025,19 +5058,6 @@ if (copyWeeklyReportBtn) {
     openWeeklyReportPanel();
   });
 }
-if (weeklyDateToggleBtn) {
-  weeklyDateToggleBtn.addEventListener("click", toggleWeeklyDateSettings);
-}
-if (weeklyReportStart) {
-  weeklyReportStart.addEventListener("click", function() {
-    openCalendar("weeklyStart", leaveDateValue(weeklyReportStart) || selectedWeekStart);
-  });
-}
-if (weeklyReportEnd) {
-  weeklyReportEnd.addEventListener("click", function() {
-    openCalendar("weeklyEnd", leaveDateValue(weeklyReportEnd) || dateText(addDays(parseDateText(selectedWeekStart), 4)));
-  });
-}
 if (closeWeeklyReportBtn) {
   closeWeeklyReportBtn.addEventListener("click", closeWeeklyReportPanel);
 }
@@ -5220,7 +5240,6 @@ document.querySelectorAll("[data-period]").forEach(function(button) {
     if (selectedTeamPeriod === "day") {
       loadCompletionsForSelectedDate();
     } else {
-      setDefaultWeeklyReportRange();
       render();
     }
   });
