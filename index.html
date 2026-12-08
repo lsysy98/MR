@@ -2478,7 +2478,7 @@
     }
 
   </style>
-  <link rel="stylesheet" href="workspace.css?v=20261208-team-progress">
+  <link rel="stylesheet" href="workspace.css?v=20261209-pace-v4">
   <link rel="stylesheet" href="guide.css?v=2">
   <link rel="stylesheet" href="crm-report.css?v=20261123">
 </head>
@@ -3040,13 +3040,20 @@
       <div id="teamRegisteredCalendar" class="calendar-days"></div>
     </div>
     <div class="registered-dialog-summary">
-    <strong id="teamRegisteredDialogRate"></strong>
+    <div class="registered-dialog-rate-row">
+      <strong id="teamRegisteredDialogRate"></strong>
+      <span class="team-registered-pace-inline-wrap" id="teamRegisteredPaceInline" hidden>
+        <span class="team-registered-pace-inline-label">전월대비</span><b class="team-registered-pace-inline-diff" id="teamRegisteredPaceInlineDiff"></b>
+        <button class="team-registered-pace-help" id="teamRegisteredPaceHelp" type="button" aria-label="전월대비 계산 기준" aria-describedby="teamRegisteredPaceTip">?</button>
+        <span class="team-registered-pace-tip" id="teamRegisteredPaceTip" role="tooltip"></span>
+      </span>
+    </div>
     <div class="owner-progress team-registered-dialog-bar" aria-hidden="true"><i id="teamRegisteredDialogBar"></i></div>
     <div class="team-registered-goal"><strong id="teamRegisteredTotalDetail"></strong><span id="teamRegisteredGoalDetail"></span></div>
-    <dl>
-      <dt>신규</dt><dd id="teamRegisteredNewDetail"></dd>
-      <dt>증대</dt><dd id="teamRegisteredGrowthDetail"></dd>
-      <dt id="teamRegisteredGapLabel">목표까지</dt><dd id="teamRegisteredGapDetail"></dd>
+    <dl class="registered-dialog-stats">
+      <dt>신규</dt><dd class="stat-count" id="teamRegisteredNewCount"></dd><dd class="stat-sep" aria-hidden="true">·</dd><dd class="stat-amount" id="teamRegisteredNewDetail"></dd>
+      <dt>증대</dt><dd class="stat-count" id="teamRegisteredGrowthCount"></dd><dd class="stat-sep" aria-hidden="true">·</dd><dd class="stat-amount" id="teamRegisteredGrowthDetail"></dd>
+      <dt id="teamRegisteredGapLabel">목표까지</dt><dd class="stat-count"></dd><dd class="stat-sep" aria-hidden="true"></dd><dd class="stat-amount" id="teamRegisteredGapDetail"></dd>
     </dl>
     </div>
     </div>
@@ -3093,7 +3100,7 @@
       <footer><button class="btn primary" type="button" id="notificationEnable" disabled>알림 받기</button><div class="tools-actions"><button class="btn" type="button" id="notificationTest" disabled>시험 알림</button><button class="btn" type="button" id="notificationDisable" disabled>이 기기 알림 해제</button></div></footer>
     </section>
   </div>
-  <script src="app.js?v=20261208-team-progress"></script>
+  <script src="app.js?v=20261209-pace-v4"></script>
   <script src="site-tools.js?v=20260918-notifications-4"></script>
   <script src="branch-headquarters.js?v=20260929-all-owner-branches"></script>
   <script src="analytics.js?v=20261123-collection-label"></script>

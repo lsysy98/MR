@@ -1874,6 +1874,74 @@ function registeredMonthItems(month) {
 function registeredMonthSummary() {
   return summarize(registeredMonthItems());
 }
+function registeredPaceAmount(monthKey, cutoffText) {
+  return summarize(reports.filter(function(item) {
+    return ownerNames.indexOf(item.owner) >= 0 && item.date &&
+      item.date.slice(0, 7) === monthKey && item.date <= cutoffText;
+  })).total.amount;
+}
+// 두 날짜 사이(포함)의 영업일 수. 주말·공휴일·수동 휴일은 빼고, 수동 근무일은 더한다.
+function workingDaysBetween(startText, endText) {
+  var count = 0;
+  for (var d = parseDateText(startText); dateText(d) <= endText; d = addDays(d, 1)) {
+    if (!isNonWorkingDateText(dateText(d))) count += 1;
+  }
+  return count;
+}
+// 그 달의 n번째 영업일. 모자라면 그 달 마지막 영업일을 돌려준다.
+function nthWorkingDayText(monthKey, n) {
+  var first = parseDateText(monthKey + "-01");
+  var lastText = dateText(new Date(first.getFullYear(), first.getMonth() + 1, 0));
+  var count = 0;
+  var found = "";
+  for (var d = first; dateText(d) <= lastText; d = addDays(d, 1)) {
+    if (isNonWorkingDateText(dateText(d))) continue;
+    found = dateText(d);
+    count += 1;
+    if (count === n) return found;
+  }
+  return found;
+}
+// 전월 페이스 비교: 진행 중인 달은 오늘까지의 경과 영업일과 전월 같은 영업일차까지를,
+// 이미 끝난 달은 그 달 전체와 전월 전체를 맞춰 본다.
+function paceComparison(monthKey) {
+  monthKey = monthKey || todayText.slice(0, 7);
+  var thisKey = todayText.slice(0, 7);
+  if (monthKey > thisKey) return null;
+  var first = parseDateText(monthKey + "-01");
+  var lastText = dateText(new Date(first.getFullYear(), first.getMonth() + 1, 0));
+  var running = monthKey === thisKey;
+  var cutoff = running ? todayText : lastText;
+  var days = workingDaysBetween(monthKey + "-01", cutoff);
+  if (!days) return null;
+  var prevFirst = new Date(first.getFullYear(), first.getMonth() - 1, 1);
+  var prevKey = dateText(prevFirst).slice(0, 7);
+  var prevLastText = dateText(new Date(prevFirst.getFullYear(), prevFirst.getMonth() + 1, 0));
+  var prevCutoff = running ? nthWorkingDayText(prevKey, days) : prevLastText;
+  var amount = registeredPaceAmount(monthKey, cutoff);
+  var prevAmount = registeredPaceAmount(prevKey, prevCutoff);
+  var totalDays = workingDaysBetween(monthKey + "-01", lastText);
+  // 오늘은 아직 마감 전이므로 일평균은 마감된 영업일로만 낸다.
+  var closedDays = running && !isNonWorkingDateText(todayText) ? Math.max(days - 1, 0) : days;
+  var dailyAverage = closedDays ? amount / closedDays : 0;
+  return {
+    monthKey: monthKey,
+    month: first.getMonth() + 1,
+    prevKey: prevKey,
+    prevMonth: prevFirst.getMonth() + 1,
+    running: running,
+    days: days,
+    cutoff: cutoff,
+    prevCutoff: prevCutoff,
+    amount: amount,
+    prevAmount: prevAmount,
+    diff: amount - prevAmount,
+    totalDays: totalDays,
+    closedDays: closedDays,
+    dailyAverage: dailyAverage,
+    projection: Math.round(dailyAverage * totalDays)
+  };
+}
 function weekRange() {
   return weeklyReportingRange(selectedWeekStart);
 }
@@ -3954,6 +4022,47 @@ function renderTeamRegisteredMonth() {
   document.getElementById("teamRegisteredMonthBar").style.width = (goal ? Math.max(0, Math.min(100, amount / goal * 100)) : 0) + "%";
   total.title = "보고일 기준 누적 " + won(amount) + " / 팀 월 목표 " + won(goal);
 }
+// 금액을 '만' 단위로 줄여 쓴다. 1만 원 미만은 원 단위 그대로.
+function paceShortAmount(magnitude) {
+  var n = Math.abs(Number(magnitude || 0));
+  if (n >= 10000) return Math.round(n / 10000).toLocaleString("ko-KR") + "만";
+  return n.toLocaleString("ko-KR") + "원";
+}
+// 차이 금액은 '18만원'처럼 원까지 붙여 읽는다.
+function paceDiffAmount(magnitude) {
+  var text = paceShortAmount(magnitude);
+  return text.slice(-1) === "만" ? text + "원" : text;
+}
+// 달력 팝업의 달성률(%) 바로 오른쪽에 전월 대비 차이를 평문으로 두고, ? 아이콘으로 기준을 보여준다.
+function renderPaceInline(monthKey) {
+  var badge = document.getElementById("teamRegisteredPaceInline");
+  if (!badge) return;
+  var help = document.getElementById("teamRegisteredPaceHelp");
+  var tip = document.getElementById("teamRegisteredPaceTip");
+  var pace = paceComparison(monthKey);
+  var show = Boolean(pace && pace.days > 0 && pace.prevAmount > 0);
+  badge.hidden = !show;
+  badge.classList.remove("is-ahead", "is-behind", "is-even");
+  if (help) {
+    help.classList.remove("is-tip-open");
+    help.setAttribute("aria-expanded", "false");
+  }
+  if (tip) tip.textContent = "";
+  var diffText = document.getElementById("teamRegisteredPaceInlineDiff");
+  if (!show) {
+    if (diffText) diffText.textContent = "";
+    return;
+  }
+  var diff = pace.diff;
+  badge.classList.add(diff > 0 ? "is-ahead" : diff < 0 ? "is-behind" : "is-even");
+  var sign = diff > 0 ? "+" : diff < 0 ? "-" : "";
+  if (diffText) diffText.textContent = sign + paceShortAmount(diff);
+  var basis = pace.running ? "전월 " + pace.days + "영업일 기준" : "전월 누적 기준";
+  var prevText = pace.prevMonth + "월 " + (pace.running ? "동기 " : "누적 ") + won(pace.prevAmount);
+  var detail = basis + " (" + prevText + " 대비 " + sign + won(Math.abs(diff)) + ")";
+  if (tip) tip.textContent = detail;
+  if (help) help.setAttribute("aria-label", "전월대비 " + sign + paceDiffAmount(diff) + " · " + detail);
+}
 function registeredTeamGoal() { return teamMonthlyTarget(); }
 var registeredDialogMonth;
 function renderRegisteredDialog() {
@@ -3965,14 +4074,17 @@ function renderRegisteredDialog() {
   var summary = summarize(items);
   var amount = summary.total.amount;
   var goal = registeredTeamGoal();
-  document.getElementById("teamRegisteredNewDetail").textContent = summary.new.count + "건 · " + won(summary.new.amount);
-  document.getElementById("teamRegisteredGrowthDetail").textContent = summary.growth.count + "건 · " + won(summary.growth.amount);
+  document.getElementById("teamRegisteredNewCount").textContent = summary.new.count + "건";
+  document.getElementById("teamRegisteredGrowthCount").textContent = summary.growth.count + "건";
+  document.getElementById("teamRegisteredNewDetail").textContent = won(summary.new.amount);
+  document.getElementById("teamRegisteredGrowthDetail").textContent = won(summary.growth.amount);
   document.getElementById("teamRegisteredTotalDetail").textContent = won(amount);
   document.getElementById("teamRegisteredGoalDetail").textContent = "목표 " + won(goal);
   document.getElementById("teamRegisteredDialogRate").textContent = percentText(amount, goal);
   document.getElementById("teamRegisteredDialogBar").style.width = (goal ? Math.max(0, Math.min(100, amount / goal * 100)) : 0) + "%";
   document.getElementById("teamRegisteredGapLabel").textContent = amount > goal ? "목표 초과" : "목표까지";
   document.getElementById("teamRegisteredGapDetail").textContent = won(Math.abs(goal - amount));
+  renderPaceInline(key);
   var snapshot = document.body.classList.contains("registered-snapshot");
   document.getElementById("teamRegisteredPrev").disabled = snapshot;
   document.getElementById("teamRegisteredNext").disabled = snapshot || key >= todayText.slice(0, 7);
@@ -4021,6 +4133,25 @@ if (registeredOpen) registeredOpen.addEventListener("click", function() {
   if (button) button.addEventListener("click", function() {
     registeredDialogMonth = new Date(registeredDialogMonth.getFullYear(), registeredDialogMonth.getMonth() + (index ? 1 : -1), 1);
     renderRegisteredDialog();
+  });
+});
+// ? 아이콘을 누르면(모바일 탭 포함) 툴팁을 고정해서 보여준다. 다른 곳을 누르면 닫힌다.
+document.addEventListener("click", function(event) {
+  var help = event.target && event.target.closest ? event.target.closest("#teamRegisteredPaceHelp") : null;
+  document.querySelectorAll(".team-registered-pace-help.is-tip-open").forEach(function(open) {
+    if (open === help) return;
+    open.classList.remove("is-tip-open");
+    open.setAttribute("aria-expanded", "false");
+  });
+  if (!help) return;
+  var opened = help.classList.toggle("is-tip-open");
+  help.setAttribute("aria-expanded", String(opened));
+});
+document.addEventListener("keydown", function(event) {
+  if (event.key !== "Escape") return;
+  document.querySelectorAll(".team-registered-pace-help.is-tip-open").forEach(function(open) {
+    open.classList.remove("is-tip-open");
+    open.setAttribute("aria-expanded", "false");
   });
 });
 

@@ -182,16 +182,36 @@ body.workspace { background: var(--bg); font-family: "Segoe UI", "Malgun Gothic"
 .team-registered-dialog::backdrop { background: #1a2e3a66; }
 .team-registered-dialog h3 { margin: 0; font-size: 17px; }
 .team-registered-dialog p { margin: 3px 0 14px; color: #526871; font-size: 12px; }
+.registered-dialog-rate-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; }
 #teamRegisteredDialogRate { font-size: 30px; font-variant-numeric: tabular-nums; }
 .team-registered-dialog .team-registered-dialog-bar { width: 100%; height: 8px; border-radius: 4px; margin: 5px 0; }
 .team-registered-goal { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; font-size: 13px; }
 .team-registered-goal span { color: #526871; }
-.team-registered-dialog dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 8px; margin: 14px 0; padding: 10px 0; border-block: 1px solid var(--line); font-size: 13px; }
-.team-registered-dialog dd { margin: 0; text-align: right; font-weight: 650; }
+.team-registered-dialog dl { display: grid; grid-template-columns: minmax(0, 1fr) max-content max-content max-content; gap: 6px; margin: 14px 0; padding: 10px 0; border-block: 1px solid var(--line); font-size: 13px; font-variant-numeric: tabular-nums; }
+.team-registered-dialog dd { margin: 0; font-weight: 650; }
+/* 건·원을 각각 한 칸에 넣어 '건' 끝선과 '원' 끝선을 세로로 맞춘다. */
+.team-registered-dialog .stat-count { min-width: 4ch; text-align: right; white-space: nowrap; }
+.team-registered-dialog .stat-sep { min-width: 5px; text-align: center; font-weight: 500; color: #9aa7ad; }
+.team-registered-dialog .stat-amount { text-align: right; white-space: nowrap; }
 .team-registered-dialog form .btn { width: 100%; }
 .team-registered-total[hidden] { display: none; }
 .team-registered-total strong { font-size: 17px; color: var(--text); font-variant-numeric: tabular-nums; }
 .team-registered-total .team-registered-progress { display: block; flex: 0 1 68px; min-width: 32px; height: 5px; align-self: center; }
+/* 전월대비: 44% 옆에 평문 + 작은 ? 아이콘 — 상승(+)은 빨강, 하락(-)은 파랑(한국 증시 색 규칙), 0은 회색 */
+.team-registered-pace-inline-wrap { position: relative; display: inline-flex; align-items: baseline; gap: 3px; min-width: 0; }
+.team-registered-pace-inline-wrap[hidden] { display: none; }
+.team-registered-pace-inline-label { font-size: 11px; font-weight: 600; letter-spacing: -.1px; color: #7c8b93; white-space: nowrap; }
+.team-registered-pace-inline-diff { font-size: 13px; font-weight: 750; line-height: 1.2; letter-spacing: -.2px; color: #6b7280; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.team-registered-pace-inline-wrap.is-ahead .team-registered-pace-inline-diff { color: #dc2626; }
+.team-registered-pace-inline-wrap.is-behind .team-registered-pace-inline-diff { color: #2563eb; }
+/* ? 아이콘: 16×16 원형, 옅은 회색 테두리 — 캡슐이 아니라 물음표만 보이게 */
+.team-registered-pace-help { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; align-self: center; width: 16px; height: 16px; min-width: 16px; min-height: 0; margin: 0 0 0 1px; padding: 0; border: 1px solid #d7dee3; border-radius: 50%; background: transparent; color: #97a4ab; font: inherit; font-size: 10px; font-weight: 700; line-height: 1; letter-spacing: 0; cursor: pointer; }
+.team-registered-pace-help:hover { border-color: #9fb0ba; color: #465b66; background: #f4f7f9; }
+.team-registered-pace-help:focus-visible { border-color: #9fb0ba; color: #465b66; outline: 2px solid #2563eb55; outline-offset: 1px; }
+.team-registered-pace-tip { position: absolute; right: 0; top: calc(100% + 6px); z-index: 3; display: none; width: max-content; max-width: min(280px, 68vw); padding: 6px 9px; border-radius: 6px; background: #1f2d36; color: #ffffff; font-size: 11.5px; font-weight: 500; line-height: 1.45; letter-spacing: -.1px; box-shadow: 0 6px 16px #14232c33; }
+.team-registered-pace-help:hover + .team-registered-pace-tip,
+.team-registered-pace-help:focus-visible + .team-registered-pace-tip,
+.team-registered-pace-help.is-tip-open + .team-registered-pace-tip { display: block; }
 .workspace .dashboard .metric { padding: 0 14px; }
 .workspace .dashboard .metric strong { font-size: 22px; }
 .workspace .dashboard .metric span, .workspace .dashboard .metric small { color: #4d5961; font-weight: 600; }
