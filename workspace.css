@@ -161,6 +161,37 @@ body.workspace { background: var(--bg); font-family: "Segoe UI", "Malgun Gothic"
 .workspace .dashboard > .dashboard-owner-list { order: 2; }
 .workspace .dashboard-owner-list .body { gap: 16px; }
 .workspace .dashboard .summary { grid-template-columns: repeat(4,minmax(0,1fr)) !important; padding: 18px 0; }
+.team-registered-total { min-width: 0; }
+.team-registered-total > button { display: flex; width: 100%; justify-content: flex-end; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; padding: 6px 4px; border: 0; background: transparent; font-size: 13px; color: #526871; cursor: pointer; }
+.team-registered-total > button::after { content: "›"; }
+.team-registered-dialog { width: min(720px, calc(100% - 24px)); max-height: calc(100dvh - 24px); overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 16px; color: var(--text); }
+.team-registered-dialog-grid { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); gap: 16px; }
+.registered-calendar .calendar-weekdays { text-align: center; margin-bottom: 4px; }
+.registered-calendar .calendar-days { gap: 2px; }
+.registered-calendar-day { min-width: 0; min-height: 43px; display: grid; align-content: start; gap: 2px; padding: 3px 2px; border: 1px solid var(--line); border-radius: 4px; text-align: center; font-size: 11px; }
+.registered-calendar-day b, .registered-calendar-day small { font-size: 11px; overflow-wrap: anywhere; }
+.registered-calendar-day.is-saturday { color: #315e9c; background: #edf4ff; }
+.registered-calendar-day.is-sunday { color: #a53949; background: #fff1f2; }
+.registered-calendar-day.is-holiday { color: #8b4b13; background: #fff0dc; }
+.team-registered-month-nav { display: grid; grid-template-columns: 36px minmax(0, 1fr) 36px; align-items: center; gap: 8px; text-align: center; }
+.team-registered-month-nav .btn { min-height: 34px; padding: 0; font-size: 20px; }
+@media (max-width: 580px) {
+  .team-registered-dialog-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .registered-dialog-summary { grid-row: 1; }
+}
+.team-registered-dialog::backdrop { background: #1a2e3a66; }
+.team-registered-dialog h3 { margin: 0; font-size: 17px; }
+.team-registered-dialog p { margin: 3px 0 14px; color: #526871; font-size: 12px; }
+#teamRegisteredDialogRate { font-size: 30px; font-variant-numeric: tabular-nums; }
+.team-registered-dialog .team-registered-dialog-bar { width: 100%; height: 8px; border-radius: 4px; margin: 5px 0; }
+.team-registered-goal { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; font-size: 13px; }
+.team-registered-goal span { color: #526871; }
+.team-registered-dialog dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 8px; margin: 14px 0; padding: 10px 0; border-block: 1px solid var(--line); font-size: 13px; }
+.team-registered-dialog dd { margin: 0; text-align: right; font-weight: 650; }
+.team-registered-dialog form .btn { width: 100%; }
+.team-registered-total[hidden] { display: none; }
+.team-registered-total strong { font-size: 17px; color: var(--text); font-variant-numeric: tabular-nums; }
+.team-registered-total .team-registered-progress { display: block; flex: 0 1 68px; min-width: 32px; height: 5px; align-self: center; }
 .workspace .dashboard .metric { padding: 0 14px; }
 .workspace .dashboard .metric strong { font-size: 22px; }
 .workspace .dashboard .metric span, .workspace .dashboard .metric small { color: #4d5961; font-weight: 600; }
@@ -423,6 +454,7 @@ body.workspace { background: var(--bg); font-family: "Segoe UI", "Malgun Gothic"
   .workspace .today-panel .desktop-daily-search-results.active { display: grid; }
   .workspace .today-panel .body > .completion-panel { order: 6; }
   .workspace .today-panel .body > .weekly-report-tools { order: 7; }
+  .workspace .today-panel .body > .team-registered-total { order: 1; }
   .workspace .today-panel .body > .summary { order: 2; }
   .workspace .today-panel .body > .team-list-heading { order: 3; }
   .workspace .today-panel .body > #todayOwnerCards { order: 4; }

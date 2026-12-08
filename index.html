@@ -2478,7 +2478,7 @@
     }
 
   </style>
-  <link rel="stylesheet" href="workspace.css?v=20261205-weekly-dates">
+  <link rel="stylesheet" href="workspace.css?v=20261208-team-progress">
   <link rel="stylesheet" href="guide.css?v=2">
   <link rel="stylesheet" href="crm-report.css?v=20261123">
 </head>
@@ -2687,6 +2687,13 @@
               <button class="btn" type="button" id="dayScreenshotBtn">스크린샷 저장</button>
             </div>
             <small style="color:var(--muted);line-height:1.5">연차자를 제외한 전원이 보고를 완료하면 캡처 안내가 뜹니다. 안내창에서 보고 이미지를 저장하거나 공유할 수 있어요.</small>
+          </div>
+          <div id="teamRegisteredMonth" class="team-registered-total" hidden>
+            <button type="button" id="teamRegisteredOpen" aria-haspopup="dialog">
+            <span id="teamRegisteredMonthLabel">이번 달 팀 누적 달성률</span>
+            <span class="owner-progress team-registered-progress" aria-hidden="true"><i id="teamRegisteredMonthBar"></i></span>
+            <strong id="teamRegisteredMonthAmount">0%</strong>
+            </button>
           </div>
           <div class="summary">
             <div class="metric"><span>전체</span><strong id="todayTotalAmount">0원</strong><small id="todayTotalCount">0건</small></div>
@@ -3020,6 +3027,31 @@
       <button class="btn" id="screenshotDownloadBtn" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/workspace-icons.svg#download"></use></svg>파일 저장</button>
     </div>
   </dialog>
+  <dialog id="teamRegisteredDialog" class="team-registered-dialog" aria-labelledby="teamRegisteredDialogTitle">
+    <div class="team-registered-month-nav">
+      <button class="btn" id="teamRegisteredPrev" type="button" aria-label="이전 달">‹</button>
+      <h3 id="teamRegisteredDialogTitle">팀 누적 실적</h3>
+      <button class="btn" id="teamRegisteredNext" type="button" aria-label="다음 달">›</button>
+    </div>
+    <p>보고일 기준 · 수거월과 무관</p>
+    <div class="team-registered-dialog-grid">
+    <div class="registered-calendar" aria-label="일자별 등록 실적">
+      <div class="calendar-weekdays" aria-hidden="true"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div>
+      <div id="teamRegisteredCalendar" class="calendar-days"></div>
+    </div>
+    <div class="registered-dialog-summary">
+    <strong id="teamRegisteredDialogRate"></strong>
+    <div class="owner-progress team-registered-dialog-bar" aria-hidden="true"><i id="teamRegisteredDialogBar"></i></div>
+    <div class="team-registered-goal"><strong id="teamRegisteredTotalDetail"></strong><span id="teamRegisteredGoalDetail"></span></div>
+    <dl>
+      <dt>신규</dt><dd id="teamRegisteredNewDetail"></dd>
+      <dt>증대</dt><dd id="teamRegisteredGrowthDetail"></dd>
+      <dt id="teamRegisteredGapLabel">목표까지</dt><dd id="teamRegisteredGapDetail"></dd>
+    </dl>
+    </div>
+    </div>
+    <form method="dialog"><button class="btn primary" autofocus>확인</button></form>
+  </dialog>
   <div class="notice-overlay" id="noticeOverlay" aria-hidden="true">
     <div class="notice-box" role="dialog" aria-modal="true" aria-labelledby="noticeText">
       <strong id="noticeText">저장되었습니다.</strong>
@@ -3061,7 +3093,7 @@
       <footer><button class="btn primary" type="button" id="notificationEnable" disabled>알림 받기</button><div class="tools-actions"><button class="btn" type="button" id="notificationTest" disabled>시험 알림</button><button class="btn" type="button" id="notificationDisable" disabled>이 기기 알림 해제</button></div></footer>
     </section>
   </div>
-  <script src="app.js?v=20261205-weekly-dates"></script>
+  <script src="app.js?v=20261208-team-progress"></script>
   <script src="site-tools.js?v=20260918-notifications-4"></script>
   <script src="branch-headquarters.js?v=20260929-all-owner-branches"></script>
   <script src="analytics.js?v=20261123-collection-label"></script>

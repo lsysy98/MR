@@ -1865,6 +1865,15 @@ function monthlyItems() {
       ownerNames.indexOf(item.owner) >= 0;
   });
 }
+function registeredMonthItems(month) {
+  month = month || todayText.slice(0, 7);
+  return reports.filter(function(item) {
+    return ownerNames.indexOf(item.owner) >= 0 && item.date && item.date.slice(0, 7) === month && item.date <= todayText;
+  });
+}
+function registeredMonthSummary() {
+  return summarize(registeredMonthItems());
+}
 function weekRange() {
   return weeklyReportingRange(selectedWeekStart);
 }
@@ -3929,6 +3938,92 @@ function renderTeamCards(items) {
   });
 }
 
+function renderTeamRegisteredMonth() {
+  document.querySelectorAll("[data-period]").forEach(function(button) {
+    button.setAttribute("aria-pressed", String(button.dataset.period === selectedTeamPeriod));
+  });
+  var total = document.getElementById("teamRegisteredMonth");
+  if (!total) return;
+  total.hidden = selectedTeamPeriod !== "day";
+  if (total.hidden) return;
+  var goal = registeredTeamGoal();
+  var summary = registeredMonthSummary();
+  var amount = summary.total.amount;
+  document.getElementById("teamRegisteredMonthLabel").textContent = Number(todayText.slice(5, 7)) + "월 팀 누적 달성률";
+  document.getElementById("teamRegisteredMonthAmount").textContent = percentText(amount, goal);
+  document.getElementById("teamRegisteredMonthBar").style.width = (goal ? Math.max(0, Math.min(100, amount / goal * 100)) : 0) + "%";
+  total.title = "보고일 기준 누적 " + won(amount) + " / 팀 월 목표 " + won(goal);
+}
+function registeredTeamGoal() { return teamMonthlyTarget(); }
+var registeredDialogMonth;
+function renderRegisteredDialog() {
+  var year = registeredDialogMonth.getFullYear();
+  var index = registeredDialogMonth.getMonth();
+  var first = new Date(year, index, 1);
+  var key = dateText(first).slice(0, 7);
+  var items = registeredMonthItems(key);
+  var summary = summarize(items);
+  var amount = summary.total.amount;
+  var goal = registeredTeamGoal();
+  document.getElementById("teamRegisteredNewDetail").textContent = summary.new.count + "건 · " + won(summary.new.amount);
+  document.getElementById("teamRegisteredGrowthDetail").textContent = summary.growth.count + "건 · " + won(summary.growth.amount);
+  document.getElementById("teamRegisteredTotalDetail").textContent = won(amount);
+  document.getElementById("teamRegisteredGoalDetail").textContent = "목표 " + won(goal);
+  document.getElementById("teamRegisteredDialogRate").textContent = percentText(amount, goal);
+  document.getElementById("teamRegisteredDialogBar").style.width = (goal ? Math.max(0, Math.min(100, amount / goal * 100)) : 0) + "%";
+  document.getElementById("teamRegisteredGapLabel").textContent = amount > goal ? "목표 초과" : "목표까지";
+  document.getElementById("teamRegisteredGapDetail").textContent = won(Math.abs(goal - amount));
+  var snapshot = document.body.classList.contains("registered-snapshot");
+  document.getElementById("teamRegisteredPrev").disabled = snapshot;
+  document.getElementById("teamRegisteredNext").disabled = snapshot || key >= todayText.slice(0, 7);
+  var last = new Date(year, index + 1, 0).getDate();
+  var amounts = Object.create(null);
+  items.forEach(function(item) {
+    amounts[item.date] = (amounts[item.date] || 0) + Number(item.amount || 0);
+  });
+  var grid = document.getElementById("teamRegisteredCalendar");
+  grid.textContent = "";
+  document.getElementById("teamRegisteredDialogTitle").textContent = year + "년 " + (index + 1) + "월 팀 실적";
+  for (var day = 1 - first.getDay(); day <= last; day += 1) {
+    var cell = document.createElement("div");
+    grid.appendChild(cell);
+    if (day < 1) continue;
+    var dayDate = new Date(year, index, day);
+    var date = dateText(dayDate);
+    cell.className = "registered-calendar-day";
+    cell.dataset.date = date;
+    var number = document.createElement("span");
+    var value = document.createElement("b");
+    var holiday = isNonWorkingDateText(date);
+    var weekday = dayDate.getDay();
+    if (weekday === 6) cell.classList.add("is-saturday");
+    if (weekday === 0) cell.classList.add("is-sunday");
+    if (holiday && (isKoreanHolidayDateText(date) || isManualHolidayDateText(date))) cell.classList.add("is-holiday");
+    number.textContent = day;
+    value.textContent = amounts[date] !== undefined ? wonMan(amounts[date]) : holiday ? "휴일" : date > todayText ? "" : "–";
+    cell.title = date + (date > todayText ? "" : " · " + won(amounts[date] || 0));
+    cell.append(number, value);
+    if (holiday && amounts[date] !== undefined) {
+      var status = document.createElement("small");
+      status.textContent = "휴일";
+      cell.appendChild(status);
+    }
+  }
+}
+var registeredOpen = document.getElementById("teamRegisteredOpen");
+if (registeredOpen) registeredOpen.addEventListener("click", function() {
+  registeredDialogMonth = parseDateText(todayText);
+  renderRegisteredDialog();
+  document.getElementById("teamRegisteredDialog").showModal();
+});
+["teamRegisteredPrev", "teamRegisteredNext"].forEach(function(id, index) {
+  var button = document.getElementById(id);
+  if (button) button.addEventListener("click", function() {
+    registeredDialogMonth = new Date(registeredDialogMonth.getFullYear(), registeredDialogMonth.getMonth() + (index ? 1 : -1), 1);
+    renderRegisteredDialog();
+  });
+});
+
 function scrollOpenedOwnerIntoView(container, owner) {
   if (!container || !owner) return;
   setTimeout(function() {
@@ -4736,6 +4831,7 @@ function render() {
     todayEmpty.style.display = teamItems.length ? "none" : "block";
   }
   renderTeamCards(teamItems);
+  renderTeamRegisteredMonth();
   if (weeklyReportPanel && weeklyReportPanel.classList.contains("active")) {
     updateWeeklyReportPreview();
   }
