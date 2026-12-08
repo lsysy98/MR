@@ -3944,8 +3944,8 @@ function renderTeamRegisteredMonth() {
   });
   var total = document.getElementById("teamRegisteredMonth");
   if (!total) return;
-  total.hidden = selectedTeamPeriod !== "day";
-  if (total.hidden) return;
+  // 일간·주간 모두 이번 달 팀 누적 달성률을 같은 값으로 보여준다.
+  total.hidden = false;
   var goal = registeredTeamGoal();
   var summary = registeredMonthSummary();
   var amount = summary.total.amount;
