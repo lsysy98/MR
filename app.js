@@ -1942,6 +1942,33 @@ function paceComparison(monthKey) {
     projection: Math.round(dailyAverage * totalDays)
   };
 }
+// 캡처 이미지용: 보고일(주간은 종료일)까지의 그 달 팀 누적 달성률과 전월 동기 대비 차이.
+function capturePaceSnapshot(cutoffText) {
+  if (!cutoffText) return null;
+  var cutoff = cutoffText > todayText ? todayText : cutoffText;
+  var monthKey = cutoff.slice(0, 7);
+  var goal = teamMonthlyTarget();
+  var amount = registeredPaceAmount(monthKey, cutoff);
+  var first = parseDateText(monthKey + "-01");
+  var prevFirst = new Date(first.getFullYear(), first.getMonth() - 1, 1);
+  var prevKey = dateText(prevFirst).slice(0, 7);
+  var days = workingDaysBetween(monthKey + "-01", cutoff);
+  var prevCutoff = days ? nthWorkingDayText(prevKey, days) : "";
+  var prevAmount = prevCutoff ? registeredPaceAmount(prevKey, prevCutoff) : 0;
+  var month = first.getMonth() + 1;
+  return {
+    month: month,
+    amount: amount,
+    goal: goal,
+    rate: percentText(amount, goal),
+    ratio: goal ? Math.max(0, Math.min(100, amount / goal * 100)) : 0,
+    days: days,
+    prevDays: prevCutoff ? workingDaysBetween(prevKey + "-01", prevCutoff) : 0,
+    range: month + ".01" + (cutoff.slice(8) === "01" ? "" : "~" + cutoff.slice(5).replace("-", ".")),
+    prevAmount: prevAmount,
+    diff: prevAmount > 0 ? amount - prevAmount : null
+  };
+}
 function weekRange() {
   return weeklyReportingRange(selectedWeekStart);
 }
@@ -4818,9 +4845,10 @@ function makeTeamScreenshot(period, range, weekStart) {
   var summary = summarize(items);
   var groups = teamGroupsForScreenshot(items);
   var stats = completionStats();
+  var pace = capturePaceSnapshot(isWeek ? range.end : selectedTeamDate);
   var width = 430;
   var rowHeight = 56;
-  var tableY = 254;
+  var tableY = pace ? 318 : 254;
   var height = tableY + groups.length * rowHeight + 22;
   var canvas = document.createElement("canvas");
   canvas.width = width * 2;
@@ -4829,12 +4857,12 @@ function makeTeamScreenshot(period, range, weekStart) {
   if (!ctx) throw new Error("캡처 이미지 생성 불가");
   ctx.scale(2, 2);
   var colors = { text: "#20272b", muted: "#647078", line: "#e2e7e9", orange: "#cf4b09", blue: "#3869b6", done: "#087e74" };
+  var labelFont = '"Segoe UI", "Malgun Gothic", system-ui, sans-serif';
   function text(value, x, y, size, color, weight, maxWidth, align) {
-    var font = 'px "Segoe UI", "Malgun Gothic", system-ui, sans-serif';
-    ctx.font = (weight || 600) + " " + size + font;
+    ctx.font = (weight || 600) + " " + size + "px " + labelFont;
     while (maxWidth && ctx.measureText(value).width > maxWidth && size > 11) {
       size -= 1;
-      ctx.font = (weight || 600) + " " + size + font;
+      ctx.font = (weight || 600) + " " + size + "px " + labelFont;
     }
     ctx.fillStyle = color || colors.text;
     ctx.textAlign = align || "left";
@@ -4844,6 +4872,18 @@ function makeTeamScreenshot(period, range, weekStart) {
   function rule(y) {
     ctx.fillStyle = colors.line;
     ctx.fillRect(22, y, width - 44, 1);
+  }
+  function roundBar(x, y, w, h, color) {
+    var r = Math.min(h / 2, w / 2);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.arc(x + w - r, y + r, r, -Math.PI / 2, Math.PI / 2);
+    ctx.lineTo(x + r, y + h);
+    ctx.arc(x + r, y + r, r, Math.PI / 2, Math.PI * 1.5);
+    ctx.closePath();
+    ctx.fill();
   }
 
   ctx.fillStyle = "#ffffff";
@@ -4875,11 +4915,58 @@ function makeTeamScreenshot(period, range, weekStart) {
     text(box[1].count + "건", x, 195, 13, colors.muted, 500);
   });
   rule(214);
-  text("담당자별 보고", 22, 241, 14, colors.text, 700);
+  if (pace) {
+    // 달성률이 무엇을 기준으로 계산됐는지 이미지 안에서 바로 읽히게: 보고일 기준 · 수거월 무관 · 기간.
+    var rateText = pace.rate;
+    ctx.font = "750 17px " + labelFont;
+    var rateWidth = ctx.measureText(rateText).width;
+    var labelRoom = width - 22 - rateWidth - 10 - 22;
+    var paceHead = pace.month + "월 팀 누적 달성률";
+    var paceBasis = "(보고일 기준 · 수거월 무관 · " + pace.range + ")";
+    var paceRangeEnd = pace.range.indexOf("~") >= 0 ? pace.range.split("~")[1] : pace.range;
+    var paceBasisCompact = "(보고일·수거월 무관, " + paceRangeEnd + ")";
+    ctx.font = "700 11px " + labelFont;
+    var headWidth = ctx.measureText(paceHead).width;
+    var basisWidth = function(value, size) {
+      ctx.font = "600 " + size + "px " + labelFont;
+      return ctx.measureText(value).width;
+    };
+    var basisSize = 10;
+    var basisWidthValue = basisWidth(paceBasis, basisSize);
+    while (headWidth + 4 + basisWidthValue > labelRoom && basisSize > 8.5) {
+      basisSize -= 0.5;
+      basisWidthValue = basisWidth(paceBasis, basisSize);
+    }
+    if (headWidth + 4 + basisWidthValue > labelRoom) {
+      paceBasis = paceBasisCompact;
+      basisSize = 10;
+      basisWidthValue = basisWidth(paceBasis, basisSize);
+      while (headWidth + 4 + basisWidthValue > labelRoom && basisSize > 8) {
+        basisSize -= 0.5;
+        basisWidthValue = basisWidth(paceBasis, basisSize);
+      }
+    }
+    text(paceHead, 22, 236, 11, colors.muted, 700);
+    text(paceBasis, 22 + headWidth + 4, 236, basisSize, "#8a949b", 600, Math.max(labelRoom - headWidth - 4, 40));
+    text(pace.rate, width - 22, 238, 17, colors.orange, 750, 140, "right");
+    roundBar(22, 245, width - 44, 6, "#eceff1");
+    if (pace.ratio > 0) roundBar(22, 245, Math.max(6, (width - 44) * pace.ratio / 100), 6, colors.orange);
+    text(wonMan(pace.amount) + " / " + wonMan(pace.goal), 22, 267, 11, colors.muted, 500, 210);
+    if (pace.diff !== null) {
+      var paceSign = pace.diff > 0 ? "+" : pace.diff < 0 ? "-" : "";
+      var paceColor = pace.diff > 0 ? "#dc2626" : pace.diff < 0 ? "#2563eb" : "#6b7280";
+      text("전월 " + pace.prevDays + "영업일 대비 " + paceSign + paceDiffAmount(pace.diff),
+        width - 22, 267, 11, paceColor, 650, 200, "right");
+    }
+    rule(279);
+    text("담당자별 보고", 22, 305, 14, colors.text, 700);
+  } else {
+    text("담당자별 보고", 22, 241, 14, colors.text, 700);
+  }
   var completionLabel = "보고 완료 " + stats.done.length + " / " + ownerNames.length;
   if (stats.leave.length) completionLabel += " · 연차 " + stats.leave.length;
   text(isWeek ? "총 " + summary.total.count + "건" : completionLabel,
-    width - 22, 241, 12, isWeek ? colors.muted : colors.done, 600, 220, "right");
+    width - 22, pace ? 305 : 241, 12, isWeek ? colors.muted : colors.done, 600, 220, "right");
 
   groups.forEach(function(group, index) {
     var y = tableY + index * rowHeight;
