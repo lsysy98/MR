@@ -1,0 +1,6 @@
+/* ==== 하단 독: 4칸(일일현황·월간현황·이월관리·실적·분석) ==== */
+@media (max-width: 900px) {
+  body.workspace .mobile-tabs { padding-left: 8px; padding-right: 8px; gap: 6px; }
+  body.workspace .mobile-tabs .mobile-tab { font-size: 11.5px; gap: 5px; letter-spacing: -.015em; }
+  body.workspace .mobile-tabs .mobile-tab .ui-icon { width: 21px; height: 21px; }
+}

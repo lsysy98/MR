@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Cache-Control" content="no-store">
   <title>MR수도권팀 일일보고</title>
   <link rel="manifest" href="manifest.webmanifest?v=20260925-mr-report">
@@ -395,6 +395,8 @@
       font-weight: 900;
       white-space: nowrap;
     }
+    /* 품목 표시가 길어져도(예: '2제+클로르 · 세파클리 외 5건') 단어 중간에서 꺾이지 않게 */
+    .product-select-btn #productChooseText { word-break: keep-all; line-height: 1.3; }
     .product-select-btn.empty { color: var(--muted); }
     .product-overlay {
       position: fixed;
@@ -440,6 +442,20 @@
       color: #fff;
       font-weight: 900;
     }
+    .product-picked {
+      display: grid;
+      gap: 2px;
+      padding: 9px 11px;
+      border: 1px solid #e5d4c6;
+      border-radius: 8px;
+      background: #fffaf6;
+      font-size: 12.5px;
+      line-height: 1.45;
+      word-break: keep-all;
+      overflow-wrap: anywhere;
+    }
+    .product-picked b { color: var(--text); font-size: 13px; font-weight: 900; }
+    .product-picked span { color: var(--muted); font-size: 11.5px; font-weight: 700; }
     .product-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .toast { min-height: 22px; color: #c64e13; font-size: 13px; }
     .notice-overlay {
@@ -2481,12 +2497,19 @@
   <link rel="stylesheet" href="workspace.css?v=20261209-pace-v4">
   <link rel="stylesheet" href="guide.css?v=2">
   <link rel="stylesheet" href="crm-report.css?v=20261123">
+  <link rel="stylesheet" href="theme-v4.css?v=20261216-plus">
+  <link rel="stylesheet" href="theme-v6.css?v=20261216-plus">
+  <link rel="stylesheet" href="theme-v7.css?v=20261216-plus">
+  <link rel="stylesheet" href="v18.css?v=20261216-plus">
+  <link rel="stylesheet" href="plus.css?v=20261216-plus">
+  <link rel="stylesheet" href="rollover.css?v=20261216-plus">
+  <link rel="stylesheet" href="dock.css?v=20261216-plus">
 </head>
 <body class="view-today workspace crm-workspace">
   <header class="workspace-topbar">
     <div class="header-top">
       <div class="workspace-brand">
-        <span class="brand-mark" aria-label="표랑이"><span class="osstem-mascot"><img class="official-osstem-mascot" src="https://play-lh.googleusercontent.com/v5hMvoQxdCMPa39JEfdonOInJDxmmm5I00EodMXU6bP9uRUpGnwxMgluVXdkrcmaMLERgC_ZAueIFDbWKULfCTU=w96-h96-rw" alt=""><i class="mascot-eyes"></i><i class="mascot-mouth"></i></span></span>
+        <span class="brand-mark" aria-label="표랑이"><span class="osstem-mascot"><i class="mascot-eyes"></i><i class="mascot-mouth"></i></span></span>
         <h1 id="appTitle">MR <span>일일보고</span></h1>
       </div>
       <div class="workspace-team"><span>수도권팀</span></div>
@@ -2497,6 +2520,8 @@
         </button>
         <div class="admin-menu" id="adminMenu" aria-hidden="true">
           <button type="button" id="menuSalesPlanBtn"><i data-icon="presentation" aria-hidden="true"></i>영업계획서</button>
+          <button type="button" id="menuCalendarBtn"><i data-icon="bell" aria-hidden="true"></i>캘린더</button>
+          <button type="button" id="menuNewReportBtn"><i data-icon="users" aria-hidden="true"></i>내 보고</button>
           <button type="button" id="menuHolidayBtn"><i data-icon="calendar-off" aria-hidden="true"></i>휴일 설정</button>
           <button type="button" id="menuExhibitionBtn"><i data-icon="users" aria-hidden="true"></i>전시회 참석</button>
           <button type="button" id="menuCodeReviewBtn"><i data-icon="scan-line" aria-hidden="true"></i>코드 확인</button>
@@ -2505,11 +2530,10 @@
       </div>
     </div>
     <div class="mobile-tabs" aria-label="화면 선택">
-      <button class="mobile-tab" type="button" data-view="form"><i data-icon="users" aria-hidden="true"></i><span>내 보고</span></button>
       <button class="mobile-tab" type="button" data-view="today"><i data-icon="calendar-days" aria-hidden="true"></i><span>일일현황</span></button>
       <button class="mobile-tab" type="button" data-view="dashboard"><i data-icon="chart-no-axes-combined" aria-hidden="true"></i><span>월간현황</span></button>
-      <button class="mobile-tab" type="button" data-view="meeting"><i data-icon="presentation" aria-hidden="true"></i><span>회의자료</span></button>
-      <button class="mobile-tab" type="button" data-view="analytics"><i data-icon="chart-no-axes-combined" aria-hidden="true"></i><span>실적 분석</span></button>
+      <button class="mobile-tab" type="button" data-view="rollover"><i data-icon="wallet" aria-hidden="true"></i><span>이월관리</span></button>
+      <button class="mobile-tab" type="button" data-view="insight"><i data-icon="chart-no-axes-combined" aria-hidden="true"></i><span>실적·분석</span></button>
     </div>
   </header>
   <aside class="workspace-sidebar" aria-label="주 메뉴">
@@ -2517,10 +2541,11 @@
     <nav class="desktop-tabs" aria-label="화면 선택">
       <button class="mobile-tab active" type="button" data-view="today" title="일일현황"><i data-icon="calendar-days" aria-hidden="true"></i><span>일일현황</span></button>
       <button class="mobile-tab" type="button" data-view="dashboard" title="월간현황"><i data-icon="chart-no-axes-combined" aria-hidden="true"></i><span>월간현황</span></button>
-      <button class="mobile-tab" type="button" data-view="meeting" title="회의자료"><i data-icon="presentation" aria-hidden="true"></i><span>회의자료</span></button>
+      <button class="mobile-tab" type="button" data-view="rollover" title="이월관리"><i data-icon="wallet" aria-hidden="true"></i><span>이월관리</span></button>
+      <button class="mobile-tab" type="button" data-view="insight" title="실적·분석"><i data-icon="chart-no-axes-combined" aria-hidden="true"></i><span>실적·분석</span></button>
     </nav>
-    <nav class="desktop-tabs analytics-nav" aria-label="실적 분석">
-      <button class="mobile-tab" type="button" data-view="analytics" title="실적 분석"><i data-icon="chart-no-axes-combined" aria-hidden="true"></i><span>실적 분석</span></button>
+    <nav class="desktop-tabs analytics-nav" aria-label="캘린더">
+      <button class="mobile-tab" type="button" data-view="schedule" title="캘린더"><i data-icon="bell" aria-hidden="true"></i><span>캘린더</span></button>
     </nav>
     <div class="sidebar-team"><i data-icon="briefcase-business" aria-hidden="true"></i><div><strong>MR 수도권팀</strong><span>일일보고 워크스페이스</span></div></div>
   </aside>
@@ -2545,6 +2570,7 @@
       <div class="workspace-date" id="workspaceViewDate"><i data-icon="calendar-days" aria-hidden="true"></i><span id="workspaceDate"></span></div>
     </div></div>
   </div>
+  <div class="plus-alert-bar" id="plusAlertBar" role="status" aria-live="polite"></div>
   <main>
     <div class="input-column">
     <div class="input-context" id="inputContext"></div>
@@ -2787,6 +2813,9 @@
       <p id="planEmpty" hidden>해당하는 계획이 없습니다.</p>
       <button id="planAddRow" class="plan-add-row" type="button"><svg width="16" height="16" aria-hidden="true"><use href="assets/workspace-icons.svg#plus"></use></svg><span>한 줄 추가</span></button>
     </section>
+    <section class="plus-panel plus-analysis" id="plusAnalysis" aria-label="실적·분석"></section>
+    <section class="plus-panel plus-schedule" id="plusSchedule" aria-label="캘린더"></section>
+    <section class="plus-panel plus-rollover" id="plusRollover" aria-label="이월 관리"></section>
   </main>
   <footer class="app-credit">
     <strong>무단 배포 금지</strong>
@@ -2801,6 +2830,7 @@
       <h3 id="productOverlayTitle">품목 선택</h3>
       <p>등록한 품목을 모두 눌러주세요. 금액은 거래처 1건 기준으로 저장됩니다.</p>
       <div class="product-groups" id="productOptionGroups"></div>
+      <div class="product-picked" id="productPickedText" aria-live="polite"></div>
       <div class="product-actions">
         <button class="btn" type="button" id="productClearBtn">선택 초기화</button>
         <button class="btn primary" type="button" id="productDoneBtn">선택 완료</button>
@@ -3089,26 +3119,33 @@
   <script src="guide.js?v=5" defer></script>
   <div class="test-tools-overlay" id="notificationsOverlay" hidden>
     <section class="test-tools-dialog" role="dialog" aria-modal="true" aria-labelledby="notificationsTitle">
-      <header><h2 id="notificationsTitle">일일보고 알림</h2><button class="btn" type="button" data-tools-close>닫기</button></header>
+      <header><h2 id="notificationsTitle">일일보고 미완료 알림</h2><button class="btn" type="button" data-tools-close>닫기</button></header>
       <div class="test-tools-body">
         <label>이 기기의 담당자<select id="notificationOwner"><option value="">본인 이름 선택</option></select></label>
         <label class="notification-time">알림 시간 (한국시간)<input id="notificationTime" type="time" value="18:00" step="60" required></label>
-        <dl class="notification-details"><div><dt>대상</dt><dd>당일 보고 미완료</dd></div><div><dt>제외</dt><dd>휴일 · 연차 · 보고 완료</dd></div></dl>
+        <dl class="notification-details"><div><dt>대상</dt><dd>지정 시간에 아직 일일보고 완료를 누르지 않은 경우</dd></div><div><dt>제외</dt><dd>휴일 · 연차 · 보고 완료</dd></div></dl>
         <p class="tools-status" id="notificationStatus" role="status">알림 연결 확인 중</p>
         <p class="tools-status" id="notificationIosHint" hidden>아이폰은 Safari에서 공유 → 홈 화면에 추가 후, 추가한 아이콘으로 열어주세요.</p>
       </div>
       <footer><button class="btn primary" type="button" id="notificationEnable" disabled>알림 받기</button><div class="tools-actions"><button class="btn" type="button" id="notificationTest" disabled>시험 알림</button><button class="btn" type="button" id="notificationDisable" disabled>이 기기 알림 해제</button></div></footer>
     </section>
   </div>
-  <script src="app.js?v=20261209-capture-pace"></script>
+  <script src="app.js?v=20261216-plus"></script>
   <script src="site-tools.js?v=20260918-notifications-4"></script>
   <script src="branch-headquarters.js?v=20260929-all-owner-branches"></script>
   <script src="analytics.js?v=20261123-collection-label"></script>
-  <script src="workspace.js?v=20261018-sales-plan"></script>
+  <script src="workspace.js?v=20261216-plus"></script>
   <link rel="stylesheet" href="sales-plan.css?v=20261018">
   <script src="sales-plan-clients.js?v=20261018"></script>
   <script src="sales-plan.js?v=20261103-team-goals"></script>
-  <script src="crm-report.js?v=20261123"></script>
+  <script src="crm-report.js?v=20261216-plus"></script>
+  <script src="plus-live.js?v=20261216-plus"></script>
+  <script src="plus.js?v=20261216-plus"></script>
+  <script src="rollover.js?v=20261216-plus"></script>
+  <div class="plus-alert-overlay" id="plusAlertOverlay" aria-hidden="true"></div>
+  <div class="plus-alert-overlay" id="plusDayOverlay" aria-hidden="true"></div>
+  <div class="plus-alert-overlay" id="plusFormOverlay" aria-hidden="true"></div>
+  <div class="plus-alert-overlay" id="plusConfirmOverlay" aria-hidden="true"></div>
 </body>
 </html>
 

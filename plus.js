@@ -1,0 +1,1690 @@
+/* ================= MR 일일보고 PLUS — 영업분석 · 지점·본부현황 · 일정 ================= */
+(function () {
+  'use strict';
+  var D = window.PLUS_DATA || {};
+  var OWNERS = ['성진욱', '김무영', '김태홍', '이승엽', '제성규', '송진영', '이현욱'];
+  var LIVE = !!window.PLUS_LIVE;
+  var OWNER_BRANCH = D.ownerBranches || {};
+  var HQ_OF = window.branchHeadquarters || {};
+
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function ymd(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function parseDate(s) {
+    var p = String(s || '').split('-');
+    return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+  }
+  function addDays(s, n) {
+    var d = parseDate(s); d.setDate(d.getDate() + n); return ymd(d);
+  }
+  function dayDiff(a, b) { return Math.round((parseDate(b) - parseDate(a)) / 86400000); }
+  function won(n) { return Math.round(Number(n) || 0).toLocaleString('ko-KR') + '원'; }
+  function man(n) {
+    var v = Number(n) || 0;
+    if (Math.abs(v) >= 100000000) return (v / 100000000).toFixed(1).replace(/\.0$/, '') + '억원';
+    if (Math.abs(v) >= 10000) return Math.round(v / 10000).toLocaleString('ko-KR') + '만원';
+    return v.toLocaleString('ko-KR') + '원';
+  }
+  function pct(n, d) { return d ? Math.round(n / d * 100) : 0; }
+  function signedPct(v) { var p = Math.round((v - 1) * 100); return (p > 0 ? '+' : '') + p + '%'; }
+  var DOW = ['일', '월', '화', '수', '목', '금', '토'];
+  function dateLabel(s) {
+    var d = parseDate(s);
+    return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 (' + DOW[d.getDay()] + ')';
+  }
+  function shortDate(s) { var d = parseDate(s); return (d.getMonth() + 1) + '/' + d.getDate(); }
+  function mdw(s) { var d = parseDate(s); return (d.getMonth() + 1) + '/' + d.getDate() + '(' + DOW[d.getDay()] + ')'; }
+  function monthLabel(ym) { return ym.slice(0, 4) + '년 ' + Number(ym.slice(5, 7)) + '월'; }
+  function sumBy(list, fn) { return list.reduce(function (s, x) { return s + (Number(fn(x)) || 0); }, 0); }
+
+  /* ---------- 데이터 원천 ----------
+     미니앱: window.PLUS_DATA.reports (내장 스냅샷)
+     실서버: window.PLUS_LIVE_REPORTS() — 원본 앱이 /api/reports로 받아 둔 window.reports
+     화면은 이 배열만 보고 계산하고, 보고가 바뀌면 reloadData()로 다시 계산한다. */
+  var REPORTS = [];
+  var TODAY = ymd(new Date());
+  var REF = TODAY;
+  var MONTH = '';
+  var FROM90 = '';
+  var PREV_MONTH = '';
+  var REF_DAY = 1;
+  var NEXT_MONTH = '';
+
+  function sourceRows() {
+    if (LIVE && typeof window.PLUS_LIVE_REPORTS === 'function') return window.PLUS_LIVE_REPORTS() || [];
+    return D.reports || [];
+  }
+  function applySource() {
+    TODAY = ymd(new Date());
+    REPORTS = (sourceRows() || []).map(function (a) {
+      return {
+        id: a[0], date: a[3], owner: a[4], client: a[5], clientCode: a[6], branch: a[7],
+        type: a[8], product: a[9], amount: Number(a[10]) || 0,
+        collYear: Number(a[11]) || 0, collMonth: Number(a[12]) || 0,
+        coll: a[11] && a[12] ? String(a[11]) + '-' + pad(Number(a[12])) : ''
+      };
+    }).filter(function (r) { return r.date && r.amount >= 0; });
+    /* 기준일 — 실서버는 오늘, 미니앱은 마지막 보고일 */
+    REF = LIVE ? TODAY : REPORTS.reduce(function (m, r) { return r.date > m ? r.date : m; }, '2000-01-01');
+    MONTH = REF.slice(0, 7);
+    FROM90 = addDays(REF, -89);
+    var pd = parseDate(MONTH + '-01'); pd.setMonth(pd.getMonth() - 1);
+    PREV_MONTH = ymd(pd).slice(0, 7);
+    REF_DAY = Number(REF.slice(8, 10));
+    var nd = parseDate(MONTH + '-01'); nd.setMonth(nd.getMonth() + 1);
+    NEXT_MONTH = ymd(nd).slice(0, 7);
+    if (LIVE && window.analyticsOwnerBranches) OWNER_BRANCH = window.analyticsOwnerBranches;
+  }
+  applySource();
+
+  /* ================= 1. 실적·분석 — 선택 담당자 1명 · 본인 본부 지점만 ================= */
+  var PG = [
+    { name: '세파·아목', cls: 'm1' }, { name: '록소', cls: 'm2' }, { name: '모사', cls: 'm3' },
+    { name: '클로르', cls: 'm4' }, { name: '기타', cls: 'm5' }
+  ];
+
+  var STATUS = {
+    ok: { tag: 'done', text: '활발' },
+    slow: { tag: 'amber', text: '주춤' },
+    gap: { tag: 'red', text: '공백' },
+    none: { tag: 'gray', text: '기록 없음' }
+  };
+
+  /* ---- 처방 세팅 분류: 3제 풀세팅 / 클로르 단독 / 그 외(2제·단품) ----
+     3제 = 항생제(세파·아목시) + 소염진통(록소·나프록소·아세클로페낙) + 위장(모사·알마펜·에스오메프)가
+     한 번에 들어간 처방. 클로르가 함께 붙어도 3제로 센다. 클로르만 있으면 클로르 단독. */
+  var SETUP_PILLARS = [/세파|아목시/, /록소|나프록소|아세클로페낙/, /모사|알마펜|에스오메프/];
+  var SETUP_KEYS = ['three', 'chlor', 'other'];
+  var SETUP_LABEL = { three: '3제 세팅', chlor: '클로르 단독', other: '2제·단품' };
+  function setupOf(r) {
+    var p = r.product || '';
+    var pillars = p.indexOf('3제') >= 0 ? 3 : SETUP_PILLARS.filter(function (re) { return re.test(p); }).length;
+    if (pillars >= 3) return 'three';
+    if (!pillars && /클로르/.test(p)) return 'chlor';
+    return 'other';
+  }
+  function groupsOf(r) {
+    var p = r.product || '', g = [0, 0, 0, 0, 0];
+    if (p.indexOf('3제') >= 0) { g[0] = g[1] = g[2] = 1; }
+    if (/세파|아목시/.test(p)) g[0] = 1;
+    if (/록소|나프록소|아세클로페낙/.test(p)) g[1] = 1;
+    if (/모사|알마펜|에스오메프/.test(p)) g[2] = 1;
+    if (/클로르/.test(p)) g[3] = 1;
+    if (!g[0] && !g[1] && !g[2] && !g[3]) g[4] = 1;
+    return g;
+  }
+  function statOf(list) {
+    var st = { n: list.length, amount: 0, newN: 0, growN: 0, newAmt: 0, newShare: 0,
+      mixAmt: [0, 0, 0, 0, 0], mix: [0, 0, 0, 0, 0], top: [0, 1], clients: {},
+      setup: { three: 0, chlor: 0, other: 0 }, setupAmt: { three: 0, chlor: 0, other: 0 },
+      setupPct: { three: 0, chlor: 0, other: 0 }, setupAmtPct: { three: 0, chlor: 0, other: 0 } };
+    list.forEach(function (r) {
+      st.amount += r.amount;
+      if (r.type === '신규') { st.newN++; st.newAmt += r.amount; } else { st.growN++; }
+      var g = groupsOf(r), k = g.reduce(function (s, v) { return s + v; }, 0) || 1;
+      g.forEach(function (v, i) { if (v) st.mixAmt[i] += r.amount / k; });
+      var bg = setupOf(r);
+      st.setup[bg]++; st.setupAmt[bg] += r.amount;
+      if (r.client) st.clients[r.client] = 1;
+    });
+    st.mix = st.mixAmt.map(function (v) { return pct(v, st.amount); });
+    st.newShare = pct(st.newAmt, st.amount);
+    SETUP_KEYS.forEach(function (k2) {
+      st.setupPct[k2] = pct(st.setup[k2], st.n);
+      st.setupAmtPct[k2] = pct(st.setupAmt[k2], st.amount);
+    });
+    st.clientCount = Object.keys(st.clients).length;
+    st.top = [0, 1, 2, 3, 4].sort(function (a, b) { return st.mixAmt[b] - st.mixAmt[a]; }).slice(0, 2);
+    return st;
+  }
+  /* 담당자 1명의 배정 지점만 집계 (다른 본부·다른 담당자 접근 없음) */
+  /* ---- 기간 기준: 최근 90일 / 이번 달 — 화면 전체가 이 기간으로 계산된다 ---- */
+  var analysisPeriod = 'd90';
+  function periodInfo() {
+    if (analysisPeriod === 'month') {
+      return {
+        key: 'month',
+        from: MONTH + '-01', to: REF,
+        label: '이번 달 ' + shortDate(MONTH + '-01') + '~' + shortDate(REF),
+        short: '이번 달',
+        prevFrom: PREV_MONTH + '-01', prevTo: PREV_MONTH + '-' + pad(REF_DAY),
+        prevLabel: '지난달 같은 기간'
+      };
+    }
+    return {
+      key: 'd90',
+      from: FROM90, to: REF,
+      label: '최근 90일 ' + shortDate(FROM90) + '~' + shortDate(REF),
+      short: '최근 90일',
+      prevFrom: addDays(FROM90, -90), prevTo: addDays(FROM90, -1),
+      prevLabel: '직전 90일'
+    };
+  }
+  function ownerStat(me, P) {
+    return statOf(REPORTS.filter(function (r) {
+      return r.owner === me && r.date >= P.from && r.date <= P.to;
+    }));
+  }
+
+  /* 담당자 1명의 배정 지점만 집계 (다른 본부·다른 담당자 접근 없음) */
+  function branchRows(owner, P) {
+    var assigned = (OWNER_BRANCH[owner] || []).slice();
+    var rows = assigned.map(function (b) {
+      var all = REPORTS.filter(function (r) { return r.owner === owner && r.branch === b; });
+      var cur = all.filter(function (r) { return r.date >= P.from && r.date <= P.to; });
+      var d90 = all.filter(function (r) { return r.date >= FROM90 && r.date <= REF; });
+      var last = all.reduce(function (mx, r) { return r.date > mx ? r.date : mx; }, '');
+      var gap = last ? dayDiff(last, REF) : null;
+      var status = !last ? 'none' : (gap >= 30 ? 'gap' : (gap >= 14 ? 'slow' : 'ok'));
+      var clients = {};
+      d90.forEach(function (r) { if (r.client) clients[r.client] = 1; });
+      return {
+        b: b, hq: HQ_OF[b] || '본부 미지정', n: all.length, last: last, gap: gap, status: status,
+        amt: sumBy(cur, function (r) { return r.amount; }),
+        nPer: cur.length,
+        newN: cur.filter(function (r) { return r.type === '신규'; }).length,
+        growN: cur.filter(function (r) { return r.type !== '신규'; }).length,
+        n90: d90.length, amt90: sumBy(d90, function (r) { return r.amount; }),
+        clients: Object.keys(clients).length
+      };
+    });
+    var active = rows.filter(function (r) { return r.amt90 > 0; });
+    var avg = active.length ? sumBy(active, function (r) { return r.amt90; }) / active.length : 0;
+    rows.forEach(function (r) {
+      r.low = r.amt90 > 0 && avg > 0 && r.amt90 < avg * 0.6;
+      r.score = (r.status === 'none' ? 100 : 0) +
+        (r.status === 'gap' ? 60 : r.status === 'slow' ? 30 : 0) +
+        (r.low ? 25 : 0);
+    });
+    rows.sort(function (a, b) { return (b.score - a.score) || (b.amt - a.amt); });
+    return { rows: rows, avg: avg };
+  }
+  function teamRef(me, P) {
+    var list = REPORTS.filter(function (r) {
+      return OWNERS.indexOf(r.owner) >= 0 && r.date >= P.from && r.date <= P.to;
+    });
+    var team = statOf(list);
+    var per = OWNERS.map(function (o) {
+      return { name: o, st: statOf(list.filter(function (r) { return r.owner === o; })) };
+    }).sort(function (a, b) { return b.st.amount - a.st.amount; });
+    var idx = 0;
+    per.forEach(function (x, i) { if (x.name === me) idx = i; });
+    return { team: team, per: per, rank: idx + 1, threePct: team.setupPct.three };
+  }
+  function mixHTML(st, compact, label) {
+    var segs = st.mix.map(function (v, i) {
+      if (!v && !compact) return '';
+      return '<i class="' + PG[i].cls + '" style="width:' + (v || 0.6) + '%" title="' + PG[i].name + ' ' + v + '%"></i>';
+    }).join('');
+    var legend = st.mix.map(function (v, i) {
+      if (!v) return '';
+      return '<span><i class="' + PG[i].cls + '"></i>' + PG[i].name + ' <b>' + v + '%</b></span>';
+    }).join('') || '<span>품목 기록 없음</span>';
+    var head = label ? '<div class="plus-mix-head"><b>' + esc(label) + '</b><em>매출 기준</em></div>' : '';
+    return '<div class="plus-mix">' + head + '<div class="plus-mix-bar">' + segs + '</div><div class="plus-mix-legend">' + legend + '</div></div>';
+  }
+  function deltaEm(cur, prev, label) {
+    var name = label || '지난 기간';
+    if (!prev) return '<em class="plus-flat">' + name + ' 기록 없음</em>';
+    var d = Math.round((cur - prev) / prev * 100);
+    return '<em class="' + (d > 0 ? 'plus-up' : (d < 0 ? 'plus-down' : 'plus-flat')) + '">' + name + ' 대비 ' + (d > 0 ? '+' : '') + d + '%</em>';
+  }
+
+  /* ---- 담당자는 헤더의 '담당자 선택' 하나로만 정한다 (화면 안에서 고르지 않음) ---- */
+  var analysisOwner = '';
+  function headerOwner() {
+    var sel = document.getElementById('owner');
+    var v = sel && sel.value ? String(sel.value).trim() : '';
+    return OWNERS.indexOf(v) >= 0 ? v : '';
+  }
+  function needOwnerHTML() {
+    return '<div class="plus-card plus-need">' +
+      '<div class="plus-need-mark"><i data-icon="users" aria-hidden="true"></i></div>' +
+      '<div class="plus-need-body"><h3>먼저 담당자를 골라 주세요</h3>' +
+      '<p>오른쪽 위 <b>‘담당자 선택’</b>에서 이름을 고르면 그 담당자의 실적과 지점 현황만 표시됩니다.</p></div>' +
+      '</div>';
+  }
+  function periodSegHTML(P) {
+    return '<div class="plus-head plus-period-head">' +
+      '<div class="plus-seg" id="plusPeriodSeg" role="group" aria-label="집계 기간">' +
+        '<button type="button" data-pmode="d90"' + (P.key === 'd90' ? ' class="active"' : '') + '>최근 90일</button>' +
+        '<button type="button" data-pmode="month"' + (P.key === 'month' ? ' class="active"' : '') + '>이번 달 ' + Number(MONTH.slice(5, 7)) + '월</button>' +
+      '</div>' +
+      '<span class="plus-period-note">' + esc(P.label) + ' 기준 · 매출과 신규 건수를 따로 집계</span>' +
+    '</div>';
+  }
+  function rangeLine(me, st, br, P) {
+    return '<div class="plus-range-line">' + esc(me) + ' 담당 · ' + P.label +
+      ' · 실제 보고 ' + st.n + '건 · 담당 지점 ' + br.rows.length + '곳</div>';
+  }
+  function kpisHTML(st, stPrev, br, P) {
+    var gaps = br.rows.filter(function (r) { return r.status === 'gap' || r.status === 'none'; });
+    var slows = br.rows.filter(function (r) { return r.status === 'slow'; });
+    var lows = br.rows.filter(function (r) { return r.status === 'ok' && r.low; });
+    var attention = gaps.length + slows.length + lows.length;
+    var bits = [];
+    if (gaps.length) bits.push('공백 ' + gaps.length);
+    if (slows.length) bits.push('주춤 ' + slows.length);
+    if (lows.length) bits.push('저조 ' + lows.length);
+    return '<div class="plus-kpis">' +
+      '<div class="plus-kpi"><span>' + esc(P.short) + ' 매출</span><strong>' + man(st.amount) + '</strong>' +
+        '<em>' + st.n + '건 · ' + st.clientCount + '곳 치과</em>' + deltaEm(st.amount, stPrev.amount, P.prevLabel) + '</div>' +
+      '<div class="plus-kpi is-accent"><span>신규</span><strong>' + st.newN + '건</strong>' +
+        '<em>' + man(st.newAmt) + ' · ' + st.newShare + '%</em></div>' +
+      '<div class="plus-kpi"><span>증대</span><strong>' + st.growN + '건</strong>' +
+        '<em>' + man(st.amount - st.newAmt) + ' · ' + (100 - st.newShare) + '%</em></div>' +
+      '<div class="plus-kpi is-warn"><span>신경 쓸 지점</span><strong>' + attention + '곳</strong>' +
+        '<em>' + (bits.length ? bits.join(' · ') : '지금은 없음') + '</em></div>' +
+    '</div>';
+  }
+
+  /* ---- 요약 카드: 주력 품목 + 강점·약점·다음 액션 ---- */
+  function coachOf(me, st, br, tr) {
+    var gaps = br.rows.filter(function (r) { return r.status === 'gap' || r.status === 'none'; });
+    var slows = br.rows.filter(function (r) { return r.status === 'slow'; });
+    var lows = br.rows.filter(function (r) { return r.low; });
+    var active30 = br.rows.filter(function (r) { return r.last && dayDiff(r.last, REF) < 30; }).length;
+    var good = [], weak = [];
+    /* 3제 세팅이 장점인지 먼저 판단한다 (건수 비중 팀 평균 이상 + 매출의 60% 이상이면 분명한 장점) */
+    var s3 = st.setupPct.three, a3 = st.setupAmtPct.three;
+    if (st.n >= 3 && s3 >= tr.threePct && a3 >= 60) {
+      good.push('3제 세팅 ' + st.setup.three + '건 ' + s3 + '% (팀 평균 ' + tr.threePct + '%) · 매출의 ' + a3 + '%가 3제 — 풀세팅 장점');
+    } else if (st.n >= 3 && s3 >= tr.threePct) {
+      good.push('3제 세팅 ' + s3 + '% — 팀 평균(' + tr.threePct + '%)보다 높은 풀세팅 비중');
+    }
+    good.push((tr.rank === 1 ? '팀 매출 1위 ' : '팀 매출 ' + tr.rank + '위 ') + '(' + man(st.amount) + ')');
+    if (active30 === br.rows.length) good.push('담당 ' + br.rows.length + '곳 모두 30일 안에 보고 — 커버리지 완벽');
+    else if (active30 >= br.rows.length - 1) good.push(br.rows.length + '곳 중 ' + active30 + '곳 30일 안에 보고');
+    if (gaps.length) {
+      weak.push('30일+ 공백 ' + gaps.length + '곳 (' + gaps.slice(0, 2).map(function (x) { return x.b.replace('지점', ''); }).join('·') + ')');
+    }
+    if (slows.length) weak.push('14~29일 주춤 ' + slows.length + '곳 (' + slows.slice(0, 2).map(function (x) { return x.b.replace('지점', ''); }).join('·') + ')');
+    if (lows.length) weak.push('90일 매출 저조 ' + lows.length + '곳 (' + lows.slice(0, 2).map(function (x) { return x.b.replace('지점', ''); }).join('·') + ')');
+    if (!weak.length) weak.push('오래 비운 지점 없음 — 지점 관리 양호');
+    var top = br.rows.filter(function (r) { return r.score > 0; })[0];
+    var action = top
+      ? top.b + ' ' + (top.status === 'none' ? '이번 주 첫 방문 — 배정 지점 보고 만들기' :
+          top.status === 'gap' ? '이번 주 재방문 — ' + top.gap + '일 공백, 기존 처방처부터 점검' :
+          top.status === 'slow' ? '2주 안에 방문 — ' + top.gap + '일째 보고 없음' :
+          '방문해서 처방 품목 확대 상담 — 90일 ' + man(top.amt90) + '로 내 지점 평균의 ' + pct(top.amt90, br.avg) + '%')
+      : (br.rows[0] ? br.rows[0].b + ' 처방처 1곳 3제 전환 시도 — 현재 페이스 유지' : '배정 지점 정보가 없습니다');
+    /* 클로르 단독 비중이 팀 평균보다 높으면 탓하지 않고 세팅 제안으로만 이어 붙인다 */
+    if (s3 < tr.threePct && st.setup.chlor >= 3) {
+      action += ' · 클로르 단독 ' + st.setup.chlor + '건 처방처엔 3제 세팅 제안';
+    }
+    return { good: good.slice(0, 3), weak: weak.slice(0, 2), action: action };
+  }
+  /* ================= v7: 담당자 매출 순위 숫자 배지 ================= */
+  function rankBadgeHTML(rank, periodName) {
+    var pn = periodName || '최근 90일';
+    return '<span class="plus-brief-rank' + (rank <= 3 ? ' is-top' : '') + '" title="팀 ' + pn + ' 매출 ' + rank + '위 · ' + OWNERS.length + '명 중"' +
+      ' aria-label="팀 ' + pn + ' 매출 ' + rank + '위"><b>' + rank + '</b><i>위</i></span>';
+  }
+  /* 일일현황·월간현황 카드: 화면에 보이는 순서(매출 많은 순)대로 1,2,3… 순위 숫자 */
+  function paintRanks() {
+    ['todayOwnerCards', 'ownerCards'].forEach(function (id) {
+      var box = document.getElementById(id);
+      if (!box) return;
+      var cards = [].slice.call(box.children).filter(function (el) {
+        return el.classList && el.classList.contains('owner-card');
+      });
+      cards.forEach(function (card, i) {
+        var n = String(i + 1);
+        if (card.dataset.rank !== n) card.dataset.rank = n;
+        var av = card.querySelector('.owner-avatar');
+        if (av && av.dataset.rank !== n) av.dataset.rank = n;
+      });
+    });
+  }
+  function ranksBoot() {
+    var timer = null;
+    var kick = function () { clearTimeout(timer); timer = setTimeout(paintRanks, 30); };
+    ['todayOwnerCards', 'ownerCards'].forEach(function (id) {
+      var box = document.getElementById(id);
+      if (box) new MutationObserver(kick).observe(box, { childList: true, subtree: true });
+    });
+    document.querySelectorAll('.period-switch [data-period], [data-view]').forEach(function (b) {
+      b.addEventListener('click', function () { setTimeout(paintRanks, 60); setTimeout(paintRanks, 300); });
+    });
+    paintRanks();
+    [120, 400, 900].forEach(function (t) { setTimeout(paintRanks, t); });
+  }
+
+  /* ---- 세팅 구성: 3제 풀세팅 vs 클로르 단독 — 건수 기준으로 나누고 매출 기준을 함께 단다 ---- */
+  function setupHTML(st, tr, opts) {
+    if (!st.n) return '';
+    opts = opts || {};
+    var c = st.setup.chlor;
+    var p3 = st.setupPct.three, pc = st.setupPct.chlor;
+    var a3 = st.setupAmtPct.three, ac = st.setupAmtPct.chlor;
+    var team = tr ? tr.threePct : 0;
+    var meta = opts.meta || ((analysisPeriod === 'month' ? '이번 달 ' : '최근 90일 ') + st.n + '건 · 팀 평균 3제 ' + team + '%');
+    var cells = SETUP_KEYS.map(function (k) {
+      return '<div class="plus-setup-cell is-' + k + '"><span><i></i>' + SETUP_LABEL[k] + '</span>' +
+        '<b>' + st.setup[k] + '<small>건</small></b><em>' + st.setupPct[k] + '%</em></div>';
+    }).join('');
+    var bar = SETUP_KEYS.map(function (k) {
+      return '<i class="is-' + k + '" style="flex:' + st.setup[k] + ' 0 0"></i>';
+    }).join('');
+    var tagHTML = '';
+    if (tr && opts.tag !== false) {
+      var above = p3 >= team;
+      var tone = above && a3 >= 60 && st.n >= 3 ? 'is-strong' : (above ? 'is-good' : 'is-open');
+      var badge = tone === 'is-strong' ? '장점' : (tone === 'is-good' ? '팀 평균 이상' : '다음 액션');
+      var tag;
+      if (st.n < 3) {
+        /* 건수가 너무 적은 달은 장점으로 단정하지 않는다 */
+        tone = 'is-good';
+        badge = '표본 적음';
+        tag = (analysisPeriod === 'month' ? '이번 달 ' : '최근 90일 ') + st.n + '건뿐 — 3제 세팅 ' + p3 + '% · 클로르 단독 ' + c + '건';
+      } else if (tone === 'is-strong') {
+        tag = '3제 세팅 ' + p3 + '% — 팀 평균(' + team + '%)보다 높고, 매출의 ' + a3 + '%가 3제 · 풀세팅 처방 전환 장점';
+      } else if (tone === 'is-good') {
+        tag = '3제 세팅 ' + p3 + '% — 팀 평균(' + team + '%)보다 높은 풀세팅 비중';
+      } else {
+        tag = '클로르 단독 ' + c + '건(' + pc + '%) — 클로르 단독 처방처에 3제 세팅 제안 여지';
+      }
+      tagHTML = '<p class="plus-setup-tag ' + tone + '"><b>' + badge + '</b><span>' + esc(tag) + '</span></p>';
+    }
+    return '<div class="plus-setup">' +
+      '<div class="plus-setup-head"><b>세팅 구성</b><em>' + esc(meta) + '</em></div>' +
+      '<div class="plus-setup-cells">' + cells + '</div>' +
+      '<div class="plus-setup-bar">' + bar + '</div>' + tagHTML +
+      '<div class="plus-setup-note">3제 = 세파·아목 + 록소·나프록소 + 모사·알마펜이 한 처방에 들어간 경우(클로르가 붙어도 3제) · ' +
+        '매출 기준 3제 ' + a3 + '% · 클로르 단독 ' + ac + '%</div>' +
+    '</div>';
+  }
+  function briefHTML(me, st, br, tr, P) {
+    var hqCount = {}, hqOrder = [];
+    br.rows.forEach(function (r) {
+      if (!(r.hq in hqCount)) { hqCount[r.hq] = 0; hqOrder.push(r.hq); }
+      hqCount[r.hq]++;
+    });
+    hqOrder.sort(function (a, b) { return hqCount[b] - hqCount[a]; });
+    var hqText = hqOrder.map(function (h) { return h.replace('영업본부', '') + ' ' + hqCount[h]; }).join(' · ');
+    var coach = coachOf(me, st, br, tr);
+    var top1 = PG[st.top[0]], top2 = PG[st.top[1]];
+    return '<div class="plus-card plus-brief">' +
+      '<div class="plus-brief-head">' +
+        '<div class="plus-brief-who">' + rankBadgeHTML(tr.rank, P.short) +
+          '<div class="plus-brief-who-body"><div class="plus-brief-name">' + esc(me) + '<small>' + br.rows.length + '개 지점 담당</small></div>' +
+          '<div class="plus-brief-hq">' + esc(hqText) + '</div>' +
+          '<div class="plus-brief-figs">' +
+            '<span>' + esc(P.short) + ' 매출 <b>' + man(st.amount) + '</b></span>' +
+            '<span>신규 <b>' + st.newN + '건</b></span>' +
+            '<span>증대 <b>' + st.growN + '건</b></span>' +
+          '</div></div></div>' +
+        '<div class="plus-brief-ratio"><span>신규 : 증대</span><strong>' + st.newShare + ' : ' + (100 - st.newShare) + '</strong>' +
+          '<em>신규 ' + man(st.newAmt) + ' · 증대 ' + man(st.amount - st.newAmt) + '</em></div>' +
+        '<div class="plus-brief-top"><span>주력 품목</span><strong>' + top1.name + ' · ' + top2.name + '</strong>' +
+          '<em>' + st.mix[st.top[0]] + '% · ' + st.mix[st.top[1]] + '%</em></div>' +
+      '</div>' +
+      setupHTML(st, tr) +
+      mixHTML(st, false, '품목 구성') +
+      '<div class="plus-coach">' +
+        '<p class="good"><b>강점</b><span>' + coach.good.map(esc).join(' · ') + '</span></p>' +
+        '<p class="bad"><b>약점</b><span>' + coach.weak.map(esc).join(' · ') + '</span></p>' +
+        '<p class="act"><b>다음 액션</b><span>' + esc(coach.action) + '</span></p>' +
+      '</div>' +
+    '</div>';
+  }
+
+  /* ---- 지점별 마지막 보고일 + 기간 매출·신규 (한 줄로 읽히는 표 하나) ---- */
+  function shortHq(hq) { return String(hq || '').replace('영업본부', '').replace('본부', '') || '본부 미지정'; }
+  function gapBadge(r) {
+    if (!r.last) return '<span class="plus-gap none">기록 없음</span>';
+    var tone = r.gap >= 30 ? 'gap' : (r.gap >= 14 ? 'slow' : 'ok');
+    return '<span class="plus-gap ' + tone + '">D+' + r.gap + '</span>';
+  }
+  function branchTableHTML(br, P) {
+    var body = br.rows.map(function (r) {
+      var flag = r.low ? '<em class="plus-flag low">저조</em>' : '';
+      return '<tr class="lc-' + r.status + (r.low ? ' lc-low' : '') + '">' +
+        '<td class="strong"><span class="plus-branch-name">' + esc(r.b) + '</span>' + flag + '</td>' +
+        '<td class="plus-hq-cell">' + esc(shortHq(r.hq)) + '</td>' +
+        '<td class="num strong">' + (r.amt ? man(r.amt) : '<span class="plus-flat">-</span>') + '</td>' +
+        '<td class="num strong plus-newcell">' + r.newN +
+          '<em class="plus-cellsub">' + (r.growN ? '증대 ' + r.growN : '증대 0') + '</em></td>' +
+        '<td class="num">' + (r.last ? mdw(r.last) : '<span class="plus-flat">기록 없음</span>') + '</td>' +
+        '<td class="num">' + gapBadge(r) + '</td></tr>';
+    }).join('');
+    return '<div class="plus-table-wrap plus-branch-wrap"><table class="plus-table plus-branch-table"><thead><tr>' +
+      '<th>지점</th><th>본부</th><th class="num">매출</th><th class="num">신규</th><th class="num">최근 보고</th><th class="num">경과(D+)</th>' +
+    '</tr></thead><tbody>' + body + '</tbody></table></div>';
+  }
+  function branchCardHTML(me, br, P) {
+    return '<div class="plus-card plus-branchcard">' +
+      '<div class="plus-card-head"><h3>지점별 ' + esc(P.short) + ' 실적</h3><span>' + esc(me) + ' 담당 ' + br.rows.length + '곳 · 오래 비운 지점부터</span></div>' +
+      branchTableHTML(br, P) +
+      '<div class="plus-note">매출과 신규 건수를 나란히 뒀습니다(이 기간 기준). 신규 칸 아래 작은 글씨는 증대 건수입니다. 경과(D+)는 마지막 보고일로부터 지난 일수입니다. ' +
+        '14일 이상 주춤(노랑), 30일 이상 공백(빨강), 최근 90일 매출이 내 지점 평균의 60% 미만이면 저조로 표시합니다.</div>' +
+    '</div>';
+  }
+
+  /* ---- 팀 참고 (담당자별 비교표 대신 한 줄) ---- */
+  function teamRefHTML(me, tr, P) {
+    var mine = tr.per.filter(function (x) { return x.name === me; })[0];
+    var share = pct(mine ? mine.st.amount : 0, tr.team.amount);
+    var avg = tr.team.amount / OWNERS.length;
+    return '<div class="plus-card plus-teamref">' +
+      '<div class="plus-teamref-main"><span class="plus-teamref-label">팀 참고</span>' +
+        '<p>팀 ' + esc(P.short) + ' <b>' + man(tr.team.amount) + ' · ' + tr.team.n + '건</b> 중 내 몫 <b>' + share + '%</b></p></div>' +
+      '<div class="plus-teamref-cells">' +
+        '<div><span>매출 순위</span><b>' + tr.rank + '위</b><em>/ ' + OWNERS.length + '명</em></div>' +
+        '<div><span>팀 평균 대비</span><b>' + (mine && avg ? signedPct(mine.st.amount / avg) : '-') + '</b><em>매출</em></div>' +
+        '<div><span>3제 세팅</span><b>' + tr.team.setupPct.three + '%</b><em>팀 평균</em></div>' +
+      '</div>' +
+      '<div class="plus-teamref-note">다른 담당자 성적표는 표시하지 않습니다</div>' +
+    '</div>';
+  }
+
+  /* ---- 다음 달 수거 예정 분석: 어느 지점이 많은지 + 품목 구성 ---- */
+  function nextMonthCardHTML(me) {
+    var title = monthLabel(NEXT_MONTH);
+    var head = '<div class="plus-card-head"><h3>다음 달 수거 예정 분석</h3><span>' + title + ' 수거 기준</span></div>';
+    var list = REPORTS.filter(function (r) { return r.owner === me && r.coll === NEXT_MONTH; });
+    if (!list.length) {
+      return '<div class="plus-card plus-nextmonth">' + head +
+        '<div class="plus-empty">다음 달 수거 예정 건이 없습니다.</div>' +
+        '<div class="plus-note">보고서의 수거 예정월이 ' + title + '인 건이 아직 없습니다. 이번 달 보고가 쌓이면 여기에 자동으로 채워집니다.</div></div>';
+    }
+    var st = statOf(list);
+    var byB = {};
+    list.forEach(function (r) {
+      var k = r.branch || '지점 미지정';
+      var o = byB[k] || (byB[k] = { b: k, amt: 0, n: 0, newN: 0, growN: 0, clients: {} });
+      o.amt += r.amount; o.n++;
+      if (r.type === '신규') o.newN++; else o.growN++;
+      if (r.client) o.clients[r.client] = 1;
+    });
+    var brows = Object.keys(byB).map(function (k) { return byB[k]; })
+      .sort(function (a, b) { return (b.amt - a.amt) || (b.n - a.n); });
+    var maxAmt = brows.length ? brows[0].amt : 1;
+    var rows = brows.map(function (x) {
+      return '<div class="plus-nx-row">' +
+        '<div class="plus-nx-row-top"><span class="nm">' + esc(x.b) + '<small>' + Object.keys(x.clients).length + '곳</small></span>' +
+          '<b>' + man(x.amt) + '</b><em>신규 ' + x.newN + (x.growN ? ' · 증대 ' + x.growN : '') + '</em></div>' +
+        '<span class="bar"><i style="width:' + Math.max(3, Math.round(x.amt / maxAmt * 100)) + '%"></i></span>' +
+      '</div>';
+    }).join('');
+    return '<div class="plus-card plus-nextmonth">' +
+      '<div class="plus-card-head"><h3>다음 달 수거 예정 분석</h3><span>' + title + ' 수거 기준 · ' + st.n + '건 · ' + st.clientCount + '곳 치과</span></div>' +
+      '<div class="plus-nx-sum">' +
+        '<div><span>수거 예정 매출</span><b>' + man(st.amount) + '</b><em>' + st.n + '건 · ' + st.clientCount + '곳 치과</em></div>' +
+        '<div><span>신규</span><b>' + st.newN + '건</b><em>' + man(st.newAmt) + '</em></div>' +
+        '<div><span>증대</span><b>' + st.growN + '건</b><em>' + man(st.amount - st.newAmt) + '</em></div>' +
+      '</div>' +
+      '<div class="plus-nx-grid">' +
+        '<div class="plus-nx-block">' +
+          '<div class="plus-nx-blockhead"><b>어느 지점이 많은지</b><em>매출 많은 순 · 신규 건수 함께</em></div>' +
+          '<div class="plus-nx-rows">' + rows + '</div>' +
+        '</div>' +
+        '<div class="plus-nx-block">' +
+          setupHTML(st, null, { meta: title + ' 수거 ' + st.n + '건', tag: false }) +
+          mixHTML(st, false, '품목 구성') +
+        '</div>' +
+      '</div>' +
+      '<div class="plus-note">보고서의 수거 예정월이 ' + title + '인 건만 모았습니다. 지점 이름 옆 숫자는 그 지점의 거래처 수입니다.</div>' +
+    '</div>';
+  }
+
+  function renderAnalysis() {
+    var host = document.getElementById('plusAnalysis');
+    if (!host) return;
+    var me = headerOwner();
+    analysisOwner = me;
+    if (!me) { host.innerHTML = needOwnerHTML(); hydrateIcons(host); return; }
+    var P = periodInfo();
+    var st = ownerStat(me, P);
+    var stPrev = statOf(REPORTS.filter(function (r) {
+      return r.owner === me && r.date >= P.prevFrom && r.date <= P.prevTo;
+    }));
+    var br = branchRows(me, P);
+    var tr = teamRef(me, P);
+    host.innerHTML = periodSegHTML(P) + rangeLine(me, st, br, P) + kpisHTML(st, stPrev, br, P) +
+      '<div class="plus-stack">' + briefHTML(me, st, br, tr, P) + branchCardHTML(me, br, P) +
+      nextMonthCardHTML(me) + teamRefHTML(me, tr, P) + '</div>';
+    hydrateIcons(host);
+    host.querySelectorAll('#plusPeriodSeg [data-pmode]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (analysisPeriod === b.dataset.pmode) return;
+        analysisPeriod = b.dataset.pmode;
+        renderAnalysis();
+      });
+    });
+  }
+
+  /* ================= 3. 캘린더 + D-1/D-Day 알림 ================= */
+  var SCHED_INDEX = 'mrplus.sched.ids';
+  var SCHED_ITEM = 'mrplus.sched.item.';
+  var SCHED_SEED_VER = 'mrplus.sched.seedver';
+  var SEED_VER = '3';
+  var ALERT_DISMISSED = 'mrplus.alert.dismissed';
+  var CATS = ['회의', '견본·판촉', '방문', '교육', '휴가', '기타'];
+
+  function readJSON(key, fallback) {
+    try { var raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; } catch (e) { return fallback; }
+  }
+  function writeJSON(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { }
+  }
+  /* 처음 한 번만 기본 일정을 넣는다. 예전 버전이 넣던 개인 캘린더 일정은 걷어낸다. */
+  function seedSchedules() {
+    var ver = '';
+    try { ver = localStorage.getItem(SCHED_SEED_VER) || ''; } catch (e) { }
+    if (ver === SEED_VER) return;
+    var ids = readJSON(SCHED_INDEX, []) || [];
+    ids = ids.filter(function (id) {
+      if (/^seed-(cal|user)-/.test(id)) {
+        try { localStorage.removeItem(SCHED_ITEM + id); } catch (e) { }
+        return false;
+      }
+      return true;
+    });
+    (D.schedules || []).forEach(function (s) {
+      writeJSON(SCHED_ITEM + s.id, s);
+      if (ids.indexOf(s.id) < 0) ids.push(s.id);
+    });
+    writeJSON(SCHED_INDEX, ids);
+    try { localStorage.setItem(SCHED_SEED_VER, SEED_VER); } catch (e) { }
+  }
+  function loadSchedules() {
+    seedSchedules();
+    var ids = readJSON(SCHED_INDEX, []) || [];
+    var items = ids.map(function (id) { return readJSON(SCHED_ITEM + id, null); }).filter(Boolean);
+    /* 실서버: 사이트가 이미 가진 일정(전시회 참석·휴일)을 그대로 얹는다(읽기 전용) */
+    if (LIVE && typeof window.PLUS_LIVE_SCHEDULES === 'function') {
+      try { items = items.concat(window.PLUS_LIVE_SCHEDULES() || []); } catch (e) {}
+    }
+    return items.sort(function (a, b) {
+      return (a.date + (a.time || '99:99')).localeCompare(b.date + (b.time || '99:99'));
+    });
+  }
+  function saveSchedule(item) {
+    writeJSON(SCHED_ITEM + item.id, item);
+    var ids = readJSON(SCHED_INDEX, []) || [];
+    if (ids.indexOf(item.id) < 0) { ids.push(item.id); writeJSON(SCHED_INDEX, ids); }
+  }
+  function removeSchedule(id) {
+    var ids = (readJSON(SCHED_INDEX, []) || []).filter(function (x) { return x !== id; });
+    writeJSON(SCHED_INDEX, ids);
+    try { localStorage.removeItem(SCHED_ITEM + id); } catch (e) { }
+  }
+  function makeId() { return 'sch-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6); }
+
+  function catsFor(item) { return item.cat || '기타'; }
+  function timeText(item) { return item.time ? item.time : '종일'; }
+  function catTagClass(cat) {
+    return cat === '회의' ? 'blue' : (cat === '견본·판촉' ? 'amber' : (cat === '방문' ? 'done' : 'gray'));
+  }
+
+  /* ---- 캘린더에 추가: 새 창이 아니라 지금 화면에서 구글 캘린더 등록 화면으로 넘어간다 ---- */
+  function addMinutes(time, mins) {
+    var p = time.split(':'), h = Number(p[0]), m = Number(p[1]) + mins;
+    h += Math.floor(m / 60); m = m % 60;
+    return pad(h % 24) + ':' + pad(m);
+  }
+  function gcalURL(item) {
+    var day = String(item.date || '').replace(/-/g, '');
+    var dates, ctz = '';
+    if (item.time) {
+      dates = day + 'T' + item.time.replace(':', '') + '00/' + day + 'T' + addMinutes(item.time, 60).replace(':', '') + '00';
+      ctz = '&ctz=Asia/Seoul';
+    } else {
+      dates = day + '/' + addDays(item.date, 1).replace(/-/g, '');
+    }
+    var details = [];
+    if (catsFor(item)) details.push('[' + catsFor(item) + ']');
+    if (item.memo) details.push(item.memo);
+    details.push('MR 일일보고 PLUS 일정');
+    return 'https://calendar.google.com/calendar/render?action=TEMPLATE' +
+      '&text=' + encodeURIComponent(item.title || '') +
+      '&dates=' + dates +
+      '&details=' + encodeURIComponent(details.join(' · ')) + ctz;
+  }
+  function calBtn(item) {
+    return '<a class="btn plus-cal" href="' + esc(gcalURL(item)) + '" title="구글 캘린더에 이 일정 추가">' +
+      '<i data-icon="calendar-days" aria-hidden="true"></i>캘린더에 추가</a>';
+  }
+
+  /* 캘린더 D-1·당일 일정 배너는 ‘알림 설정(보고 미완료 푸시)’과 무관하다.
+     일정마다 붙는 notify 플래그(일정 수정 창의 ‘하루 전·당일 알림’)만 본다. */
+  function alertItems() {
+    var scheds = loadSchedules();
+    var today = scheds.filter(function (s) { return s.date === TODAY && s.notify !== false; });
+    var tomorrow = scheds.filter(function (s) { return s.date === addDays(TODAY, 1) && s.notify !== false; });
+    return { today: today, tomorrow: tomorrow };
+  }
+  function renderAlertBar() {
+    var bar = document.getElementById('plusAlertBar');
+    if (!bar) return;
+    var it = alertItems();
+    var parts = [];
+    if (it.today.length) parts.push('오늘 ' + it.today.length + '건');
+    if (it.tomorrow.length) parts.push('내일 ' + it.tomorrow.length + '건');
+    if (!parts.length) { bar.classList.remove('active'); bar.innerHTML = ''; return; }
+    var first = it.today[0] || it.tomorrow[0];
+    var prefix = it.today.length
+      ? '오늘 ' + mdw(TODAY) + ' (D-Day)'
+      : '내일 ' + mdw(addDays(TODAY, 1)) + ' (D-1)';
+    bar.classList.add('active');
+    bar.innerHTML = '<span class="plus-alert-bar-main"><i data-icon="bell" aria-hidden="true"></i><b>' + prefix + ' 일정</b> ' +
+      esc(timeText(first) + ' ' + first.title) + (parts.length ? ' <span class="plus-tag accent">' + parts.join(' · ') + '</span>' : '') + '</span>' +
+      '<button type="button" class="btn" id="plusAlertBarOpen">자세히</button>' +
+      '<button type="button" class="btn" id="plusAlertBarClose" aria-label="알림 닫기">닫기</button>';
+    hydrateIcons(bar);
+    bar.querySelector('#plusAlertBarOpen').addEventListener('click', function () { openAlert('auto'); });
+    bar.querySelector('#plusAlertBarClose').addEventListener('click', function () { bar.classList.remove('active'); });
+  }
+  function openAlert(mode) {
+    var overlay = document.getElementById('plusAlertOverlay');
+    if (!overlay) return;
+    var scheds = loadSchedules().filter(function (s) { return s.notify !== false; });
+    var todayItems = [], tomorrowItems = [];
+    function nearest() {
+      return scheds.filter(function (s) { return s.date >= TODAY; })[0] || scheds[scheds.length - 1];
+    }
+    if (mode === 'dday') {
+      var a = nearest();
+      if (a) todayItems = [Object.assign({}, a, { date: TODAY })];
+    } else if (mode === 'd1') {
+      var b = nearest();
+      if (b) tomorrowItems = [Object.assign({}, b, { date: addDays(TODAY, 1) })];
+    } else {
+      todayItems = scheds.filter(function (s) { return s.date === TODAY; });
+      tomorrowItems = scheds.filter(function (s) { return s.date === addDays(TODAY, 1); });
+    }
+    if (!todayItems.length && !tomorrowItems.length) return;
+    var hero = tomorrowItems[0] || todayItems[0];
+    var isTomorrow = tomorrowItems.length > 0;
+    var dayWord = isTomorrow ? '내일' : '오늘';
+    var dayTag = isTomorrow ? 'D-1' : 'D-Day';
+    var eyebrow = (mode === 'dday' ? 'D-DAY · 오늘' : mode === 'd1' ? 'D-1 · 내일' : dayTag + ' · ' + dayWord) + ' ' + mdw(hero.date) + ' 일정';
+    var title = dayWord + ' ' + mdw(hero.date) + ' ' + timeText(hero) + ' · ' + hero.title;
+    var rows = [];
+    tomorrowItems.forEach(function (s) {
+      rows.push('<div class="plus-alert-item"><div><strong>' + esc(timeText(s) + ' ' + s.title) + '</strong><span>내일 ' + mdw(s.date) + ' · ' + esc(catsFor(s)) + (s.memo ? ' · ' + esc(s.memo) : '') + '</span></div>' + calBtn(s) + '</div>');
+    });
+    todayItems.forEach(function (s) {
+      rows.push('<div class="plus-alert-item"><div><strong>' + esc(timeText(s) + ' ' + s.title) + '</strong><span>오늘 ' + mdw(s.date) + ' · ' + esc(catsFor(s)) + (s.memo ? ' · ' + esc(s.memo) : '') + '</span></div>' + calBtn(s) + '</div>');
+    });
+    overlay.innerHTML = '<div class="plus-alert-box" role="dialog" aria-modal="true" aria-labelledby="plusAlertTitle">' +
+      '<div class="plus-alert-top"><div class="plus-alert-eyebrow"><i data-icon="bell" aria-hidden="true"></i>' + eyebrow + '</div>' +
+      '<h3 id="plusAlertTitle">' + esc(title) + '</h3>' +
+      '<div class="plus-alert-sub">' + (tomorrowItems.length ? '하루 전 미리 알림이에요. 일정과 준비물을 확인해 두세요.' : '오늘 일정이에요. 잊지 말고 챙기세요.') + '</div></div>' +
+      '<div class="plus-alert-list">' + rows.join('') + '</div>' +
+      '<div class="plus-alert-actions"><button type="button" class="btn" id="plusAlertSnooze">오늘 하루 닫기</button>' +
+      '<button type="button" class="btn" id="plusAlertGo">캘린더 보기</button>' +
+      '<button type="button" class="btn primary" id="plusAlertClose">확인</button></div></div>';
+    overlay.classList.add('active');
+    hydrateIcons(overlay);
+    overlay.querySelector('#plusAlertClose').addEventListener('click', function () { overlay.classList.remove('active'); });
+    overlay.querySelector('#plusAlertSnooze').addEventListener('click', function () {
+      try { localStorage.setItem(ALERT_DISMISSED, TODAY); } catch (e) { }
+      overlay.classList.remove('active');
+    });
+    overlay.querySelector('#plusAlertGo').addEventListener('click', function () {
+      overlay.classList.remove('active');
+      goSchedule();
+    });
+    overlay.addEventListener('click', function (e) { if (e.target === overlay) overlay.classList.remove('active'); });
+  }
+  function maybeAutoAlert() {
+    var dismissed = '';
+    try { dismissed = localStorage.getItem(ALERT_DISMISSED) || ''; } catch (e) { }
+    if (dismissed === TODAY) return;
+    var it = alertItems();
+    if (!it.today.length && !it.tomorrow.length) return;
+    setTimeout(function () { openAlert('auto'); }, 450);
+  }
+  function goSchedule() {
+    if (window.setActiveView) {
+      window.setActiveView('schedule', true);
+      renderSchedule();
+    }
+  }
+
+  function hydrateIcons(root) {
+    (root || document).querySelectorAll('i[data-icon]').forEach(function (el) {
+      var name = el.dataset.icon;
+      el.outerHTML = '<svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#' + name + '"></use></svg>';
+    });
+  }
+
+  /* ---- 삭제 확인 / 수정 모달 ---- */
+  function askDelete(id) {
+    var ov = document.getElementById('plusConfirmOverlay');
+    var item = readJSON(SCHED_ITEM + id, null);
+    if (!ov) { removeSchedule(id); renderSchedule(); renderAlertBar(); return; }
+    ov.innerHTML = '<div class="plus-confirm-box" role="alertdialog" aria-modal="true" aria-labelledby="plusConfirmTitle">' +
+      '<h3 id="plusConfirmTitle">정말 삭제할까요?</h3>' +
+      '<p class="plus-confirm-target">' + esc(item ? mdw(item.date) + ' ' + timeText(item) + ' · ' + item.title : '이 일정') + '</p>' +
+      '<p class="plus-confirm-sub">삭제하면 되돌릴 수 없습니다.</p>' +
+      '<div class="plus-confirm-actions"><button type="button" class="btn" id="plusConfirmCancel">취소</button>' +
+      '<button type="button" class="btn danger" id="plusConfirmOk">삭제</button></div></div>';
+    ov.classList.add('active');
+    var close = function () { ov.classList.remove('active'); ov.innerHTML = ''; };
+    ov.querySelector('#plusConfirmCancel').addEventListener('click', close);
+    ov.querySelector('#plusConfirmOk').addEventListener('click', function () {
+      close();
+      removeSchedule(id);
+      renderSchedule();
+      renderAlertBar();
+      if (dayOpen) openDay(dayOpen);
+    });
+    ov.addEventListener('click', function (e) { if (e.target === ov) close(); });
+  }
+  /* ---- 날짜 상세 모달: 그 날 일정 + 캘린더 추가·수정·삭제 ---- */
+  function dowOf(date) { return DOW[parseDate(date).getDay()]; }
+  function byTime(a, b) { return (a.time || '99:99').localeCompare(b.time || '99:99'); }
+  function dayTagHTML(date) {
+    var diff = dayDiff(TODAY, date);
+    if (diff === 0) return '<span class="plus-tag accent">오늘</span>';
+    if (diff === 1) return '<span class="plus-tag blue">내일 · D-1</span>';
+    if (diff > 1) return '<span class="plus-tag gray">D-' + diff + '</span>';
+    return '<span class="plus-tag gray">지난 일정</span>';
+  }
+  function closeDay() {
+    dayOpen = '';
+    var ov = document.getElementById('plusDayOverlay');
+    if (ov) { ov.classList.remove('active'); ov.innerHTML = ''; }
+  }
+  function openDay(date) {
+    var ov = document.getElementById('plusDayOverlay');
+    if (!ov) return;
+    dayOpen = date;
+    var items = loadSchedules().filter(function (s) { return s.date === date; }).sort(byTime);
+    var list = items.length ? items.map(function (s) {
+      return '<div class="plus-day-item ' + catClass(catsFor(s)) + '">' +
+        '<div class="plus-day-main">' +
+          '<div class="plus-day-title"><em>' + esc(timeText(s)) + '</em>' + esc(s.title) + '</div>' +
+          '<div class="plus-day-meta">' +
+            '<span class="plus-tag ' + catTagClass(catsFor(s)) + '">' + esc(catsFor(s)) + '</span>' +
+            (s.memo ? '<span>' + esc(s.memo) + '</span>' : '') +
+            (s.notify !== false ? '<span>D-1·당일 알림</span>' : '') +
+            '<span>출처 · ' + esc(s.source || '직접 등록') + '</span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="plus-day-actions">' + calBtn(s) +
+          (s.readonly
+            ? '<span class="plus-tag gray">사이트 일정</span>'
+            : '<button type="button" class="btn" data-edit="' + esc(s.id) + '">수정</button>' +
+              '<button type="button" class="btn danger" data-del="' + esc(s.id) + '">삭제</button>') +
+        '</div></div>';
+    }).join('') : '<div class="plus-day-empty">이 날은 등록된 일정이 없습니다.<br>아래에서 바로 추가해 보세요.</div>';
+    ov.innerHTML = '<div class="plus-day-box" role="dialog" aria-modal="true" aria-labelledby="plusDayTitle">' +
+      '<div class="plus-day-head"><div>' +
+        '<span class="plus-day-eyebrow">' + esc(date.slice(0, 4) + '년 ' + Number(date.slice(5, 7)) + '월') + '</span>' +
+        '<h3 id="plusDayTitle">' + Number(date.slice(8, 10)) + '일 (' + dowOf(date) + ') ' + dayTagHTML(date) + '</h3>' +
+      '</div><button type="button" class="plus-x" id="plusDayClose" aria-label="닫기">✕</button></div>' +
+      '<div class="plus-day-list">' + list + '</div>' +
+      '<div class="plus-day-foot"><button type="button" class="btn primary" id="plusDayAdd"><i data-icon="plus" aria-hidden="true"></i>이 날 일정 추가</button>' +
+      '<span class="helper">추가·수정한 일정은 이 브라우저에 저장됩니다.</span></div></div>';
+    ov.classList.add('active');
+    hydrateIcons(ov);
+    ov.querySelector('#plusDayClose').addEventListener('click', closeDay);
+    ov.querySelector('#plusDayAdd').addEventListener('click', function () { openForm(null, date); });
+    ov.querySelectorAll('[data-edit]').forEach(function (b) {
+      b.addEventListener('click', function () { openForm(b.dataset.edit); });
+    });
+    ov.querySelectorAll('[data-del]').forEach(function (b) {
+      b.addEventListener('click', function () { askDelete(b.dataset.del); });
+    });
+    ov.addEventListener('click', function (e) { if (e.target === ov) closeDay(); });
+  }
+
+  /* ---- 일정 추가·수정: 같은 폼 하나 ---- */
+  function openForm(id, presetDate) {
+    var ov = document.getElementById('plusFormOverlay');
+    if (!ov) return;
+    var item = id ? readJSON(SCHED_ITEM + id, null) : null;
+    if (id && !item) return;
+    var cur = item || { date: presetDate || TODAY, time: '', title: '', cat: '회의', memo: '', notify: true };
+    ov.innerHTML = '<form class="plus-edit-box" id="plusFormForm" role="dialog" aria-modal="true" aria-labelledby="plusFormTitle">' +
+      '<div class="plus-edit-head"><h3 id="plusFormTitle">' + (item ? '일정 수정' : '일정 추가') + '</h3>' +
+        '<button type="button" class="plus-x" id="plusFormClose" aria-label="닫기">✕</button></div>' +
+      '<div class="plus-edit-grid">' +
+        '<label>날짜<input type="date" name="date" required value="' + esc(cur.date) + '"></label>' +
+        '<label>시간<input type="time" name="time" value="' + esc(cur.time || '') + '"></label>' +
+        '<label class="full">제목<input type="text" name="title" required value="' + esc(cur.title || '') + '" placeholder="예: MR 송년회 / 판촉물 신청 마감"></label>' +
+        '<label>구분<select name="cat">' + CATS.map(function (c) {
+          return '<option value="' + esc(c) + '"' + (c === catsFor(cur) ? ' selected' : '') + '>' + esc(c) + '</option>';
+        }).join('') + '</select></label>' +
+        '<label>메모<input type="text" name="memo" value="' + esc(cur.memo || '') + '" placeholder="장소·준비물 등 (선택)"></label>' +
+        '<label class="full plus-check"><input type="checkbox" name="notify"' + (cur.notify !== false ? ' checked' : '') + '> 하루 전(D-1)·당일(D-Day) 알림 띄우기</label>' +
+      '</div>' +
+      '<div class="plus-edit-actions"><button type="button" class="btn" id="plusFormCancel">취소</button>' +
+        '<button type="submit" class="btn primary">' + (item ? '저장' : '일정 추가') + '</button></div></form>';
+    ov.classList.add('active');
+    var close = function () { ov.classList.remove('active'); ov.innerHTML = ''; };
+    ov.querySelector('#plusFormClose').addEventListener('click', close);
+    ov.querySelector('#plusFormCancel').addEventListener('click', close);
+    ov.addEventListener('click', function (e) { if (e.target === ov) close(); });
+    ov.querySelector('#plusFormForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var fd = new FormData(e.target);
+      var title = String(fd.get('title') || '').trim();
+      var date = String(fd.get('date') || '');
+      if (!title || !date) return;
+      saveSchedule({
+        id: item ? item.id : makeId(), date: date, time: String(fd.get('time') || ''), title: title,
+        cat: String(fd.get('cat') || '기타'), memo: String(fd.get('memo') || ''),
+        notify: fd.get('notify') === 'on', source: item ? (item.source || '직접 등록') : '직접 등록'
+      });
+      close();
+      renderSchedule();
+      renderAlertBar();
+      if (dayOpen) openDay(dayOpen);
+    });
+  }
+  function openEdit(id) { openForm(id); }
+
+  /* ================= v7 캘린더: 큰 월간 달력 ================= */
+  var schedFilter = 'all';
+  var calMonth = TODAY.slice(0, 7);
+  var dayOpen = '';
+
+  function monthTitleHTML(ym) { return ym.slice(0, 4) + '년 ' + Number(ym.slice(5, 7)) + '월'; }
+  function shiftMonth(ym, n) {
+    var d = parseDate(ym + '-01'); d.setMonth(d.getMonth() + n); return ymd(d).slice(0, 7);
+  }
+  function catClass(cat) {
+    if (cat === '회의') return 'cat-meeting';
+    if (cat === '견본·판촉') return 'cat-sample';
+    if (cat === '방문') return 'cat-visit';
+    if (cat === '교육') return 'cat-edu';
+    if (cat === '휴가') return 'cat-leave';
+    return 'cat-etc';
+  }
+  function passFilter(s) {
+    if (schedFilter === 'all') return true;
+    if (schedFilter === 'alert') return s.notify !== false;
+    return catsFor(s) === schedFilter;
+  }
+  /* ---- 달력 칸 표시: 그 날 팀 일일보고 완료 / 연차 ----
+     완료(done)·연차(leave) 기록을 한 번 받아 날짜별로 모아 두고, 칸 자체 색으로 보여 준다.
+     전원이 완료(연차는 완료로 쳐서) 면 그 날은 ‘완료한 날’이다. */
+  var dayStatusCache = { map: {}, done: false, loading: false };
+  function calOwnerNames() {
+    return (window.ownerNames && window.ownerNames.length ? window.ownerNames : OWNERS).slice();
+  }
+  function loadDayStatus() {
+    if (dayStatusCache.done || dayStatusCache.loading) return;
+    var api = window.completionApi;
+    if (typeof api !== 'function') return;
+    var names = calOwnerNames();
+    dayStatusCache.loading = true;
+    Promise.all(names.map(function (n) {
+      try { return Promise.resolve(api('GET', null, '?owner=' + encodeURIComponent(n))).catch(function () { return []; }); }
+      catch (e) { return Promise.resolve([]); }
+    })).then(function (lists) {
+      var map = {};
+      (lists || []).forEach(function (rows) {
+        (rows || []).forEach(function (r) {
+          if (!r || !r.date) return;
+          var rec = map[r.date] || (map[r.date] = { done: {}, leave: {} });
+          if (r.status === 'leave') rec.leave[r.owner] = true;
+          else rec.done[r.owner] = true;
+        });
+      });
+      dayStatusCache.map = map;
+      dayStatusCache.done = true;
+      dayStatusCache.loading = false;
+      renderSchedule();
+    }).catch(function () { dayStatusCache.loading = false; });
+  }
+  function dayStatusOf(date) {
+    var names = calOwnerNames();
+    var rec = dayStatusCache.map[date];
+    var doneN = 0, leaveN = 0;
+    if (rec) {
+      names.forEach(function (n) {
+        if (rec.done[n]) doneN++;
+        else if (rec.leave[n]) leaveN++;
+      });
+    }
+    var resolved = doneN + leaveN;
+    return {
+      doneN: doneN, leaveN: leaveN, total: names.length,
+      allDone: names.length > 0 && resolved >= names.length,
+      leave: leaveN > 0
+    };
+  }
+  function dayMarkHTML(st) {
+    var marks = '';
+    if (st.allDone) marks += '<b class="done">완료</b>';
+    if (st.leave) marks += '<b class="leave">연차</b>';
+    return marks ? '<span class="plus-cal-marks">' + marks + '</span>' : '';
+  }
+
+  function calChipHTML(s) {
+    return '<span class="plus-cal-chip ' + catClass(catsFor(s)) + '" title="' + esc(timeText(s) + ' ' + s.title) + '">' +
+      (s.time ? '<em>' + esc(s.time) + '</em>' : '') + esc(s.title) + '</span>';
+  }
+  function renderSchedule() {
+    var host = document.getElementById('plusSchedule');
+    if (!host) return;
+    loadDayStatus();
+    var scheds = loadSchedules();
+    var month = calMonth;
+    var monthStart = month + '-01';
+    var firstDow = parseDate(monthStart).getDay();
+    var daysInMonth = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate();
+    var weeks = Math.ceil((firstDow + daysInMonth) / 7);
+    var gridStart = addDays(monthStart, -firstDow);
+
+    var byDate = {};
+    scheds.forEach(function (s) { if (passFilter(s)) (byDate[s.date] = byDate[s.date] || []).push(s); });
+
+    var cells = '';
+    for (var w = 0; w < weeks; w++) {
+      for (var d = 0; d < 7; d++) {
+        var date = addDays(gridStart, w * 7 + d);
+        var dow = parseDate(date).getDay();
+        var dayNum = Number(date.slice(8, 10));
+        var wk = dow === 0 ? ' is-sun' : (dow === 6 ? ' is-sat' : '');
+        if (date.slice(0, 7) !== month) {
+          cells += '<div class="plus-cal-cell is-out' + wk + '" aria-hidden="true"><span class="plus-cal-num">' + dayNum + '</span></div>';
+          continue;
+        }
+        var items = (byDate[date] || []).slice().sort(byTime);
+        var chips = items.slice(0, 2).map(calChipHTML).join('');
+        var more = items.length > 2 ? '<span class="plus-cal-more">+' + (items.length - 2) + '</span>' : '';
+        var st = dayStatusOf(date);
+        var stCls = (st.allDone ? ' is-done' : '') + (st.leave ? ' is-leave' : '');
+        var stWord = st.allDone ? ' · 팀 보고 완료' : (st.leave ? ' · 연차 ' + st.leaveN + '명' : '');
+        cells += '<button type="button" class="plus-cal-cell' + wk + (date === TODAY ? ' is-today' : '') + stCls + '" data-day="' + date + '"' +
+          ' aria-label="' + esc(dateLabel(date) + ' 일정 ' + items.length + '건' + stWord) + '">' +
+          '<span class="plus-cal-num">' + dayNum + '</span>' +
+          dayMarkHTML(st) +
+          (chips ? '<span class="plus-cal-chips">' + chips + more + '</span>' : '') +
+          '</button>';
+      }
+    }
+
+    var todayN = scheds.filter(function (s) { return s.date === TODAY; }).length;
+    var tomorrowN = scheds.filter(function (s) { return s.date === addDays(TODAY, 1); }).length;
+    var monthN = scheds.filter(function (s) { return s.date.slice(0, 7) === month; }).length;
+
+    var top = '<div class="plus-cal-top">' +
+      '<div class="plus-cal-month">' +
+        '<button type="button" class="plus-cal-nav" data-calnav="-1" aria-label="이전 달"><i data-icon="chevron-left" aria-hidden="true"></i></button>' +
+        '<h2>' + monthTitleHTML(month) + '</h2>' +
+        '<button type="button" class="plus-cal-nav" data-calnav="1" aria-label="다음 달"><i data-icon="chevron-right" aria-hidden="true"></i></button>' +
+        (month === TODAY.slice(0, 7) ? '<small>이번 달</small>' : '') +
+      '</div><span class="plus-cal-spacer"></span>' +
+      '<button type="button" class="btn plus-cal-todaybtn" id="plusCalToday">오늘</button>' +
+      '<button type="button" class="btn primary" id="plusCalAdd"><i data-icon="plus" aria-hidden="true"></i>일정 추가</button>' +
+    '</div>';
+
+    var stats = '<div class="plus-cal-stats">' +
+      '<span class="plus-cal-stat is-today"><b>' + todayN + '</b>오늘</span>' +
+      '<span class="plus-cal-stat"><b>' + tomorrowN + '</b>내일</span>' +
+      '<span class="plus-cal-stat"><b>' + monthN + '</b>' + Number(month.slice(5, 7)) + '월 일정</span>' +
+    '</div>';
+
+    var filter = '<div class="plus-head plus-cal-filter"><div class="plus-seg" id="plusSchedSeg">' +
+      [['all', '전체'], ['alert', '알림']].concat(CATS.map(function (c) { return [c, c]; })).map(function (c) {
+        return '<button type="button" data-calcat="' + esc(c[0]) + '" class="' + (schedFilter === c[0] ? 'active' : '') + '">' + esc(c[1]) + '</button>';
+      }).join('') + '</div></div>';
+
+    var tools = '<div class="plus-cal-tools">' +
+      '<button class="btn" type="button" id="plusDemoD1">D-1 알림 미리보기</button>' +
+      '<button class="btn" type="button" id="plusDemoDday">D-Day 알림 미리보기</button>' +
+      '<a class="btn" href="https://mr-crm-hq8c.vercel.app/plan"><i data-icon="briefcase-business" aria-hidden="true"></i>CRM 방문 플랜</a>' +
+      '<span class="helper">날짜 칸을 누르면 그 날 일정과 캘린더 추가·수정·삭제가 열립니다. D-1·당일 일정은 사이트를 열면 팝업으로도 뜹니다.</span>' +
+    '</div>';
+
+    var legend = '<div class="plus-cal-legend">' +
+      '<span class="lg done"><i></i>팀 보고 완료</span>' +
+      '<span class="lg leave"><i></i>연차</span>' +
+      '<span class="lg plain">색이 칠해진 날은 그 날 보고가 마감된 날입니다</span></div>';
+    host.innerHTML = '<div class="plus-calcard">' + top + stats + filter +
+      '<div class="plus-cal-dow"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div>' +
+      '<div class="plus-cal-body">' + cells + '</div>' + legend + tools + '</div>';
+    hydrateIcons(host);
+
+    host.querySelectorAll('[data-calnav]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        calMonth = shiftMonth(calMonth, Number(b.dataset.calnav));
+        renderSchedule();
+      });
+    });
+    host.querySelector('#plusCalToday').addEventListener('click', function () {
+      calMonth = TODAY.slice(0, 7);
+      renderSchedule();
+    });
+    host.querySelector('#plusCalAdd').addEventListener('click', function () {
+      openForm(null, calMonth === TODAY.slice(0, 7) ? TODAY : calMonth + '-01');
+    });
+    host.querySelectorAll('[data-calcat]').forEach(function (b) {
+      b.addEventListener('click', function () { schedFilter = b.dataset.calcat; renderSchedule(); });
+    });
+    host.querySelectorAll('[data-day]').forEach(function (b) {
+      b.addEventListener('click', function () { openDay(b.dataset.day); });
+    });
+    host.querySelector('#plusDemoD1').addEventListener('click', function () { openAlert('d1'); });
+    host.querySelector('#plusDemoDday').addEventListener('click', function () { openAlert('dday'); });
+  }
+
+  function bindUsageGuide() {
+    var open = document.getElementById('openUsageGuide');
+    var dialog = document.getElementById('usageGuide');
+    if (!open || !dialog) return;
+    var buttons = dialog.querySelectorAll('[data-guide]');
+    var caption = document.getElementById('usageGuideCaption');
+    var figure = dialog.querySelector('.guide-figure');
+    if (figure) figure.style.display = 'none';
+    var topics = [
+      '캡처 안내에서 이미지 열기 → 공유: 보고 이미지 미리보기와 공유 버튼',
+      '금요일 또는 이번 주 마지막 평일 → 주간 보고 이미지: 주간현황 캡처 예시',
+      '시작일·종료일 선택 → 연차 저장: 연차 시작일, 종료일과 저장 버튼',
+      '담당자·시간 선택 → 알림 받기: 보고 알림 담당자와 시간 설정 예시'
+    ];
+    open.addEventListener('click', function () { if (dialog.showModal) dialog.showModal(); });
+    buttons.forEach(function (b, i) {
+      b.addEventListener('click', function () {
+        buttons.forEach(function (x, k) { x.setAttribute('aria-pressed', String(k === i)); });
+        if (caption) caption.textContent = topics[i];
+      });
+    });
+  }
+
+  /* ================= 월간현황: 이월관리와 맞춰 보는 달 ================= */
+  /* v10: ‘이월 연동 1월·2월·3월’ 칩 줄은 없앴다. 월간현황의 < > 화살표·월 선택으로
+     어느 달이든 넘길 수 있고, 이월관리 배정은 그 달 화면에 그대로 반영된다. */
+  function paintMonthQuick() { /* 칩 없음 — 호출부 호환용 */ }
+  function bindMonthQuick() { /* 칩 없음 */ }
+
+  /* ================= 부트 ================= */
+  /* 화면을 바꿀 때 담당자 선택이 바뀌어 있으면 다시 그린다 (헤더 드롭다운 하나로만 결정) */
+  function wrapSetActiveView() {
+    if (typeof window.setActiveView !== 'function' || window.setActiveView.__plusWrapped) return;
+    var base = window.setActiveView;
+    var wrapped = function (view) {
+      var out = base.apply(this, arguments);
+      if (view === 'insight' || view === 'analysis' || view === 'branch') renderAnalysis();
+      if (view === 'schedule') renderSchedule();
+      if (view === 'dashboard') paintMonthQuick();
+      return out;
+    };
+    wrapped.__plusWrapped = true;
+    window.setActiveView = wrapped;
+  }
+  /* ================= v5: 히어로 ‘보고 완료 n/7’ + 7인 상태 도트 ================= */
+  function v5Period() {
+    var b = document.querySelector('.period-switch [data-period][aria-pressed="true"]');
+    return b ? b.dataset.period : 'day';
+  }
+  function v5PaintHero() {
+    var host = document.getElementById('completionSummary');
+    if (!host) return;
+    var box = host.querySelector('.v5-hero-progress');
+    if (v5Period() !== 'day') { if (box) box.remove(); return; }
+    var names = (window.ownerNames && window.ownerNames.length ? window.ownerNames : OWNERS).slice();
+    var map = {};
+    try { if (typeof window.dailyStatusMap === 'function') map = window.dailyStatusMap() || {}; } catch (e) { map = {}; }
+    var done = 0, leave = 0, dots = '';
+    names.forEach(function (n) {
+      var st = map[n] === 'done' ? 'done' : (map[n] === 'leave' ? 'leave' : 'missing');
+      if (st === 'done') done++;
+      if (st === 'leave') leave++;
+      dots += '<i class="st-' + st + '" title="' + esc(n) + '"></i>';
+    });
+    var html = '<span class="v5-hp-label">보고 완료<b>' + done + '</b><i>/' + names.length + '</i>' +
+      (leave ? ' <i>· 연차 ' + leave + '</i>' : '') + '</span>' +
+      '<span class="v5-dots" aria-hidden="true">' + dots + '</span>';
+    if (!box) { box = document.createElement('div'); box.className = 'v5-hero-progress'; host.appendChild(box); }
+    if (box.dataset.sig !== html) { box.innerHTML = html; box.dataset.sig = html; }
+  }
+  function v5Boot() {
+    var cards = document.getElementById('todayOwnerCards');
+    var summary = document.getElementById('completionSummary');
+    var timer = null;
+    var kick = function () { clearTimeout(timer); timer = setTimeout(v5PaintHero, 40); };
+    if (cards) new MutationObserver(kick).observe(cards, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+    if (summary) new MutationObserver(function () { if (!summary.querySelector('.v5-hero-progress')) kick(); })
+      .observe(summary, { childList: true });
+    document.querySelectorAll('.period-switch [data-period]').forEach(function (b) {
+      b.addEventListener('click', function () { setTimeout(v5PaintHero, 60); });
+    });
+    v5PaintHero();
+  }
+
+  /* ================= 수정창: 보고일자 · 담당자 · 거래처 CRM 연동 =================
+     수정창 안에 날짜 칸은 두지 않는다(2026-12-15 사용자 요청). 오른쪽 위에 이미 있는
+     ‘이름 · 날짜’ 선택기(#owner, #workspaceReportDate)만 쓴다.
+       · 날짜를 고르면 → 원본이 #date(저장에 쓰는 보고일자)를 바꾸고,
+         여기서 ‘보고 수정 중’ 줄(editingTarget.date)을 따라 바꾼다.
+       · 담당자를 바꾸면 → 원본이 clearClientCode() 로 거래처 연결(코드·지점)을 지워
+         버리므로, 수정 중에는 지우기 직전 값을 붙잡아 그대로 되돌린다.
+       · 거래처는 언제나 CRM 목록과 이어진 상태로 둔다 — 카드에서 열면 CRM에서
+         코드·지점을 찾아 붙이고, 한 이름에 지점이 여럿이면 그 자리에서 고르게 한다. */
+  var crmLinkSig = '';
+  var crmLinkSeq = 0;
+  var crmLinkTimer = null;
+
+  function isEditingNow() {
+    return document.body.classList.contains('crm-is-editing') && Boolean(window.editingId);
+  }
+  function editHintLine() {
+    var el = document.getElementById('workspaceEditTarget');
+    var t = window.editingTarget;
+    if (!el || !t) return;
+    el.textContent = [t.client, t.owner, t.date].join(' · ');
+  }
+  function reportDateValue() {
+    var input = document.getElementById('date');
+    var v = input ? String(input.dataset.date || '') : '';
+    return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
+  }
+  /* 위쪽 날짜 선택기·달력으로 #date 가 바뀌면 ‘보고 수정 중’ 줄도 새 날짜로 */
+  function syncEditDate() {
+    var v = reportDateValue();
+    var t = window.editingTarget;
+    if (!v || !t || t.date === v) return;
+    t.date = v;
+    editHintLine();
+  }
+  function initEditDateSync() {
+    var hidden = document.getElementById('date');
+    if (!hidden || hidden.dataset.plusDateSync) return;
+    hidden.dataset.plusDateSync = '1';
+    new MutationObserver(syncEditDate)
+      .observe(hidden, { attributes: true, attributeFilter: ['data-date', 'value'] });
+    syncEditDate();
+  }
+
+  function clientValues() {
+    var c = document.getElementById('client');
+    var client = c ? String(c.value || '').trim() : '';
+    if (!client) return null;
+    var cc = document.getElementById('clientCode'), br = document.getElementById('branchName');
+    return {
+      client: client,
+      code: cc ? String(cc.value || '') : '',
+      branch: br ? String(br.value || '') : ''
+    };
+  }
+  function restoreClientLink(link) {
+    if (!link) return;
+    var cc = document.getElementById('clientCode'), br = document.getElementById('branchName');
+    if (cc) cc.value = link.code;
+    if (br) br.value = link.branch;
+    if (typeof window.rememberEditedClientMatch === 'function') {
+      window.rememberEditedClientMatch({ client: link.client, clientCode: link.code, branchName: link.branch });
+    }
+  }
+  /* 원본 clearClientCode() 는 담당자를 바꿀 때마다 거래처 코드·지점까지 지운다.
+     수정 중인 보고는 거래처가 그대로이므로, 지우기 직전 값을 붙잡아 되돌린다. */
+  function wrapClearClientCode() {
+    var base = window.clearClientCode;
+    if (typeof base !== 'function' || base.__plusKeepLink) return;
+    var wrapped = function () {
+      var keep = isEditingNow() ? clientValues() : null;
+      var out = base.apply(this, arguments);
+      if (keep) restoreClientLink(keep);
+      return out;
+    };
+    wrapped.__plusKeepLink = true;
+    window.clearClientCode = wrapped;
+  }
+  function initEditOwnerSync() {
+    var sel = document.getElementById('owner');
+    if (!sel || sel.dataset.plusOwnerSync) return;
+    sel.dataset.plusOwnerSync = '1';
+    sel.addEventListener('change', function () {
+      var after = function () {
+        if (!isEditingNow()) return;
+        if (window.editingTarget) { window.editingTarget.owner = String(sel.value || ''); editHintLine(); }
+        restoreClientLink(clientValues());        // 담당자를 바꿔도 거래처 연결은 그대로
+        if (typeof window.hideAllClientSuggestions === 'function') window.hideAllClientSuggestions();
+        renderCrmLink();
+      };
+      setTimeout(after, 0);
+      setTimeout(after, 260);   // 원본 핸들러(clearClientCode → render)가 끝난 뒤 한 번 더
+    });
+  }
+
+  /* ---------- 거래처 CRM 연동 줄 ---------- */
+  function crmLinkEl() {
+    var box = document.getElementById('plusCrmLink');
+    if (box) return box;
+    var client = document.getElementById('client');
+    if (!client) return null;
+    var field = client.closest ? client.closest('label') : client.parentElement;
+    if (!field || !field.parentNode) return null;
+    box = document.createElement('div');
+    box.className = 'plus-crm-link';
+    box.id = 'plusCrmLink';
+    box.hidden = true;
+    ['pcl-cap', 'pcl-txt', 'pcl-opts'].forEach(function (cls) {
+      var span = document.createElement('span');
+      span.className = cls;
+      box.appendChild(span);
+    });
+    field.parentNode.insertBefore(box, field.nextSibling);
+    return box;
+  }
+  function paintCrmLink(state, cap, text, buttons) {
+    var box = crmLinkEl();
+    if (!box) return;
+    box.hidden = false;
+    box.dataset.state = state;
+    box.querySelector('.pcl-cap').textContent = cap;
+    box.querySelector('.pcl-txt').textContent = text || '';
+    var opts = box.querySelector('.pcl-opts');
+    opts.textContent = '';
+    (buttons || []).forEach(function (item) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'pcl-opt';
+      btn.textContent = item.label;
+      btn.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        item.onPick();
+      });
+      opts.appendChild(btn);
+    });
+  }
+  function openCrmPicker(client) {
+    if (typeof window.openManualClientModal === 'function') window.openManualClientModal(client, false, false);
+  }
+  function applyCrmLink(item) {
+    if (!item || typeof window.applyClientMatch !== 'function') return;
+    window.applyClientMatch(item);        // 이름·코드·지점을 CRM 값으로 (원본 선택 경로 그대로)
+    renderCrmLink();
+  }
+  function crmLinkChoices(matches, client) {
+    var shown = matches.slice(0, 4);
+    var buttons = shown.map(function (item) {
+      return {
+        label: [item.branch || '지점 없음', item.code].filter(Boolean).join(' · '),
+        onPick: function () { applyCrmLink(item); }
+      };
+    });
+    if (matches.length > shown.length) {
+      buttons.push({ label: '전체 ' + matches.length + '곳', onPick: function () { openCrmPicker(client); } });
+    }
+    paintCrmLink('pick', '지점 선택', 'CRM ' + matches.length + '곳 중 선택', buttons);
+  }
+  function searchCrmLink(link, sig) {
+    var seq = ++crmLinkSeq;
+    paintCrmLink('search', 'CRM', '거래처를 찾는 중…', []);
+    var load = typeof window.loadClientDirectory === 'function' ? window.loadClientDirectory() : null;
+    Promise.resolve(load).then(function (dir) {
+      if (seq !== crmLinkSeq || crmLinkSig !== sig) return;
+      var list = Array.isArray(dir) ? dir : [];
+      var matches = list.filter(function (item) {
+        return typeof window.reportClientLooksLikeDirectoryItem === 'function' &&
+          window.reportClientLooksLikeDirectoryItem(link.client, item);
+      });
+      if (!matches.length) {
+        paintCrmLink('none', 'CRM 미등록', '같은 이름이 없어요', [
+          { label: 'CRM에서 찾기', onPick: function () { openCrmPicker(link.client); } }
+        ]);
+        return;
+      }
+      if (matches.length === 1) { applyCrmLink(matches[0]); return; }
+      var same = matches.filter(function (item) {
+        return typeof window.branchLooksSame === 'function' && window.branchLooksSame(item.branch, link.branch);
+      });
+      if (same.length === 1) { applyCrmLink(same[0]); return; }
+      crmLinkChoices(matches, link.client);
+    }).catch(function () {
+      if (seq !== crmLinkSeq || crmLinkSig !== sig) return;
+      paintCrmLink('none', 'CRM', 'CRM 목록을 불러오지 못했어요', [
+        { label: 'CRM에서 찾기', onPick: function () { openCrmPicker(link.client); } }
+      ]);
+    });
+  }
+  function renderCrmLink() {
+    var box = crmLinkEl();
+    if (!box) return;
+    var link = clientValues();
+    if (!isEditingNow() || !link) {
+      box.hidden = true;
+      crmLinkSig = '';
+      return;
+    }
+    var sig = [link.client, link.code, link.branch].join('|');
+    if (sig === crmLinkSig) return;
+    crmLinkSig = sig;
+    if (link.code) {
+      paintCrmLink('linked', 'CRM 연동', [link.code, link.branch].filter(Boolean).join(' · '), []);
+      return;
+    }
+    searchCrmLink(link, sig);
+  }
+  function scheduleCrmLink() {
+    clearTimeout(crmLinkTimer);
+    crmLinkTimer = setTimeout(function () { crmLinkSig = ''; renderCrmLink(); }, 260);
+  }
+  function wrapApplyClientMatch() {
+    var base = window.applyClientMatch;
+    if (typeof base !== 'function' || base.__plusLinkPaint) return;
+    var wrapped = function () {
+      var out = base.apply(this, arguments);
+      crmLinkSig = '';
+      renderCrmLink();
+      return out;
+    };
+    wrapped.__plusLinkPaint = true;
+    window.applyClientMatch = wrapped;
+  }
+  /* 카드에서 다른 보고를 다시 열면 클래스 변화가 없어도 거래처가 바뀌다 —
+     startEdit 뒤 한 번씩 다시 그려 패널이 앞 보고를 보여 주지 않게 한다. */
+  function wrapStartEdit() {
+    var base = window.startEdit;
+    if (typeof base !== 'function' || base.__plusLinkPaint) return;
+    var wrapped = function () {
+      var out = base.apply(this, arguments);
+      var paint = function () { crmLinkSig = ''; renderCrmLink(); };
+      setTimeout(paint, 0);
+      setTimeout(paint, 220);
+      return out;
+    };
+    wrapped.__plusLinkPaint = true;
+    window.startEdit = wrapped;
+  }
+  function initEditSync() {
+    initEditDateSync();
+    wrapClearClientCode();
+    wrapApplyClientMatch();
+    wrapStartEdit();
+    initEditOwnerSync();
+    var client = document.getElementById('client');
+    if (client && !client.dataset.plusLinkWatch) {
+      client.dataset.plusLinkWatch = '1';
+      client.addEventListener('input', scheduleCrmLink);
+      client.addEventListener('change', scheduleCrmLink);
+    }
+    new MutationObserver(function () {
+      if (isEditingNow()) renderCrmLink();
+      else { var box = document.getElementById('plusCrmLink'); if (box) box.hidden = true; crmLinkSig = ''; }
+    }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  }
+
+  /* ================= 알림 설정 (이 기기) =================
+     이 설정은 **일일보고 미완료 푸시·진동 알림**이다 — 지정한 시각에 아직
+     ‘내 보고 완료’를 누르지 않은 사람에게 폰으로 알림을 보내는 기능.
+     캘린더 일정(D-1·당일) 배너와는 아무 관계가 없으므로, 이 토글을 꺼도
+     일정 배너·자동 팝업은 그대로 뜬다.
+
+     미니앱에는 원본 사이트의 푸시 서버(/api/notifications)와 서비스워커(sw.js)가
+     없어서 실제 발송은 실제 사이트가 맡는다. 여기서는 같은 창
+     (#notificationsOverlay)에서 켜기/끄기 · 담당자 · 시간을 이 기기에 저장한다. */
+  var NOTIFY_KEY = 'plus.notify.v1';
+  function notifyPref() {
+    var pref = { on: true, owner: '', time: '18:00' };
+    try {
+      var v = JSON.parse(localStorage.getItem(NOTIFY_KEY) || 'null');
+      if (v && typeof v === 'object') {
+        pref.on = v.on !== false;
+        pref.owner = String(v.owner || '');
+        if (/^\d{2}:\d{2}$/.test(v.time || '')) pref.time = v.time;
+      }
+    } catch (e) {}
+    return pref;
+  }
+  function saveNotifyPref(pref) {
+    try { localStorage.setItem(NOTIFY_KEY, JSON.stringify(pref)); } catch (e) {}
+  }
+  function notifyOn() { return notifyPref().on !== false; }
+  function notifyEl(id) { return document.getElementById(id); }
+  function notifyStatus(text, error) {
+    var el = notifyEl('notificationStatus');
+    if (!el) return;
+    el.textContent = text;
+    el.classList.toggle('error', Boolean(error));
+  }
+  function fillNotifyOwners(sel, value) {
+    if (!sel) return;
+    if (sel.options.length <= 1) {
+      var names = (window.ownerNames && window.ownerNames.length ? window.ownerNames : OWNERS).slice();
+      names.forEach(function (n) {
+        var o = document.createElement('option');
+        o.value = n; o.textContent = n;
+        sel.appendChild(o);
+      });
+    }
+    if (value) sel.value = value;
+  }
+  function ensureNotifyToggle() {
+    var body = document.querySelector('#notificationsOverlay .test-tools-body');
+    if (!body || document.getElementById('plusNotifyOn')) return;
+    var lab = document.createElement('label');
+    lab.className = 'plus-check plus-notify-toggle';
+    var cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.id = 'plusNotifyOn';
+    var span = document.createElement('span');
+    span.textContent = '미완료 시 푸시·진동 알림 받기';
+    lab.appendChild(cb); lab.appendChild(span);
+    body.insertBefore(lab, body.firstChild);
+    cb.addEventListener('change', function () {
+      var pref = notifyPref();
+      pref.on = cb.checked;
+      saveNotifyPref(pref);
+      paintNotifyPanel();                  // 일정 배너(renderAlertBar)는 건드리지 않는다
+    });
+  }
+  /* 창 안에 안내·저장 상태·미리보기 한 칸을 만든다(마크업은 원본 창 그대로 두고 덧붙임) */
+  function ensureNotifyExtras() {
+    var body = document.querySelector('#notificationsOverlay .test-tools-body');
+    if (!body) return;
+    if (!document.getElementById('plusNotifyLead')) {
+      var lead = document.createElement('p');
+      lead.className = 'plus-notify-lead';
+      lead.id = 'plusNotifyLead';
+      lead.textContent = '담당자 · 알림 시간을 고르면, 그 시각에 아직 일일보고를 완료하지 않았을 때 푸시·진동으로 알려 줍니다.';
+      body.insertBefore(lead, body.firstChild);
+    }
+    if (!document.getElementById('plusNotifyState')) {
+      var state = document.createElement('p');
+      state.className = 'plus-notify-state';
+      state.id = 'plusNotifyState';
+      var details = body.querySelector('.notification-details');
+      if (details && details.nextSibling) body.insertBefore(state, details.nextSibling);
+      else body.appendChild(state);
+    }
+    if (!document.getElementById('plusNotifySample')) {
+      var sample = document.createElement('div');
+      sample.className = 'plus-notify-sample';
+      sample.id = 'plusNotifySample';
+      sample.hidden = true;
+      var st = document.getElementById('notificationStatus');
+      if (st && st.parentNode === body) body.insertBefore(sample, st);
+      else body.appendChild(sample);
+    }
+    if (!document.getElementById('plusNotifyNote')) {
+      var note = document.createElement('p');
+      note.className = 'plus-notify-note';
+      note.id = 'plusNotifyNote';
+      note.textContent = '실제 푸시·진동은 사이트에 올린 뒤 이 기기 알림으로 울립니다.';
+      body.appendChild(note);
+    }
+  }
+  function paintNotifyPanel() {
+    var pref = notifyPref();
+    var cb = document.getElementById('plusNotifyOn');
+    if (cb) cb.checked = pref.on !== false;
+    var sel = notifyEl('notificationOwner');
+    var time = notifyEl('notificationTime');
+    if (sel) fillNotifyOwners(sel, pref.owner || (document.getElementById('owner') || {}).value || '');
+    if (time && pref.time) time.value = pref.time;
+    var save = notifyEl('notificationEnable');
+    if (save) {
+      save.textContent = pref.owner ? '알림 설정 저장' : '알림 받기';
+      save.disabled = false;
+    }
+    var test = notifyEl('notificationTest');
+    if (test) { test.textContent = '미리보기'; test.disabled = !pref.on; }
+    var off = notifyEl('notificationDisable');
+    if (off) { off.textContent = '알림 끄기'; off.disabled = pref.on === false && !pref.owner; }
+    var state = document.getElementById('plusNotifyState');
+    if (state) {
+      state.textContent = !pref.on
+        ? '알림 꺼짐'
+        : (pref.owner
+          ? pref.owner + ' · ' + pref.time + ' · 이 기기에 저장됨'
+          : '아직 담당자를 고르지 않았습니다');
+      state.classList.toggle('off', !pref.on);
+    }
+    notifyStatus(
+      pref.on
+        ? (pref.owner ? pref.owner + '님 · ' + pref.time + '에 보고 미완료면 알려 드립니다.' : '담당자를 고르고 저장을 누르면 이 기기에 저장됩니다.')
+        : '알림이 꺼져 있습니다. 위 스위치를 켜면 지정한 시각에 미완료 알림을 보냅니다.'
+    );
+  }
+  function openNotifyPanel() {
+    var ov = document.getElementById('notificationsOverlay');
+    if (!ov) return;
+    ensureNotifyExtras();
+    ensureNotifyToggle();
+    ov.hidden = false;
+    document.body.style.overflow = 'hidden';
+    paintNotifyPanel();
+    var closeBtn = ov.querySelector('[data-tools-close]');
+    if (closeBtn) try { closeBtn.focus(); } catch (e) {}
+  }
+  function closeNotifyPanel() {
+    var ov = document.getElementById('notificationsOverlay');
+    if (!ov) return;
+    ov.hidden = true;
+    document.body.style.overflow = '';
+  }
+  function saveNotifyFromPanel() {
+    var sel = notifyEl('notificationOwner');
+    var time = notifyEl('notificationTime');
+    var owner = sel ? String(sel.value || '').trim() : '';
+    if (!owner) { notifyStatus('담당자를 먼저 골라 주세요.', true); if (sel) sel.focus(); return; }
+    var t = time && time.value ? time.value : '18:00';
+    saveNotifyPref({ on: true, owner: owner, time: t });
+    paintNotifyPanel();
+    notifyStatus(owner + '님 · ' + t + ' 알림 설정을 이 기기에 저장했습니다.');
+  }
+  /* ‘미리보기’는 캘린더 일정 팝업이 아니라, 그 시각에 울릴 미완료 알림 한 장을 보여 준다 */
+  function testNotifyPreview() {
+    var pref = notifyPref();
+    if (pref.on === false) { notifyStatus('알림이 꺼져 있습니다. 먼저 알림을 켜 주세요.', true); return; }
+    var sample = document.getElementById('plusNotifySample');
+    if (!sample) return;
+    if (!sample.hidden) { sample.hidden = true; return; }
+    var who = pref.owner || '이승엽';
+    sample.innerHTML = '<span class="pn-time">' + esc(pref.time) + '</span>' +
+      '<span class="pn-body"><b>일일보고 미완료</b>' + esc(who) + '님, 오늘 보고를 아직 완료하지 않았어요.</span>';
+    sample.hidden = false;
+    notifyStatus('이렇게 알림이 울립니다 · ' + esc(who) + ' · ' + esc(pref.time));
+  }
+  function disableNotify() {
+    var pref = notifyPref();
+    pref.on = false;
+    saveNotifyPref(pref);
+    paintNotifyPanel();
+  }
+  function initNotifySettings() {
+    /* 실서버에서는 원본 사이트의 푸시 알림 설정(site-tools.js · /api/notifications)을
+       그대로 쓴다. 여기서 가로채면 실제 알림이 걸리지 않는다. */
+    if (LIVE) return;
+    var btn = document.getElementById('menuNotificationsBtn');
+    if (btn && !btn.dataset.plusNotifyBound) {
+      btn.dataset.plusNotifyBound = '1';
+      btn.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        if (window.closeAdminMenu) window.closeAdminMenu();
+        openNotifyPanel();
+      });
+      if (btn.closest('.admin-menu')) btn.addEventListener('click', function () { if (window.closeAdminMenu) window.closeAdminMenu(); });
+    }
+    var ov = document.getElementById('notificationsOverlay');
+    if (ov && !ov.dataset.plusNotifyBound) {
+      ov.dataset.plusNotifyBound = '1';
+      ensureNotifyExtras();
+      ov.addEventListener('click', function (ev) {
+        if (ev.target === ov) closeNotifyPanel();
+        var closeBtn = ev.target.closest ? ev.target.closest('[data-tools-close]') : null;
+        if (closeBtn) closeNotifyPanel();
+      });
+      document.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Escape' && !ov.hidden) { ev.preventDefault(); closeNotifyPanel(); }
+      });
+      ensureNotifyToggle();
+      var cb = document.getElementById('plusNotifyOn');
+      var sel = notifyEl('notificationOwner');
+      var time = notifyEl('notificationTime');
+      if (sel) sel.addEventListener('change', function () {
+        var pref = notifyPref(); pref.owner = sel.value; saveNotifyPref(pref); paintNotifyPanel();
+      });
+      if (time) time.addEventListener('change', function () {
+        var pref = notifyPref(); if (/^\d{2}:\d{2}$/.test(time.value || '')) pref.time = time.value; saveNotifyPref(pref); paintNotifyPanel();
+      });
+      var save = notifyEl('notificationEnable');
+      if (save) save.addEventListener('click', saveNotifyFromPanel);
+      var test = notifyEl('notificationTest');
+      if (test) test.addEventListener('click', testNotifyPreview);
+      var off = notifyEl('notificationDisable');
+      if (off) off.addEventListener('click', disableNotify);
+    }
+  }
+
+  function boot() {
+    if (window.viewNames) {
+      ['analysis', 'branch', 'schedule', 'insight'].forEach(function (v) {
+        if (window.viewNames.indexOf(v) < 0) window.viewNames.push(v);
+      });
+    }
+    var ownerSel = document.getElementById('owner');
+    if (ownerSel) {
+      ownerSel.addEventListener('change', function () { renderAnalysis(); });
+    }
+    var calMenuBtn = document.getElementById('menuCalendarBtn');
+    if (calMenuBtn) {
+      calMenuBtn.addEventListener('click', function () {
+        if (window.closeAdminMenu) window.closeAdminMenu();
+        if (window.setActiveView) window.setActiveView('schedule', true);
+        renderSchedule();
+        renderAlertBar();
+      });
+    }
+    var newReportBtn = document.getElementById('menuNewReportBtn');
+    if (newReportBtn) {
+      newReportBtn.addEventListener('click', function () {
+        if (window.closeAdminMenu) window.closeAdminMenu();
+        if (window.setActiveView) window.setActiveView('form', true);
+      });
+    }
+    initNotifySettings();
+    initEditSync();
+    renderAnalysis();
+    renderSchedule();
+    renderAlertBar();
+    v5Boot();
+    ranksBoot();
+    bindMonthQuick();
+    bindUsageGuide();
+    hydrateIcons(document);
+    wrapSetActiveView();
+    maybeAutoAlert();
+    var scheduleTab = document.querySelector('[data-view="schedule"]');
+    if (scheduleTab) {
+      scheduleTab.addEventListener('click', function () { renderSchedule(); });
+    }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(boot, 0); });
+  else setTimeout(boot, 0);
+
+  function reloadData() {
+    applySource();
+    renderAnalysis();
+    renderSchedule();
+    renderAlertBar();
+    paintRanks();
+  }
+  window.PLUS = { renderAnalysis: renderAnalysis, renderSchedule: renderSchedule, openAlert: openAlert, openDay: openDay, openForm: openForm, paintRanks: paintRanks, reloadData: reloadData };
+})();

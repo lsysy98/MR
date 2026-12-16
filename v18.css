@@ -1,0 +1,69 @@
+
+/* ===== v19: 수정창의 거래처 CRM 연동 줄 ===== */
+/* 예전에 폼 안에 따로 넣었던 ‘보고일자’ 칸(.plus-report-date)은 걷어냈다.
+   보고일자는 오른쪽 위 날짜 선택기에서 바꾼다.
+   수정 중에는 원본의 작은 상태줄(.client-match-status) 대신 이 줄이 코드·지점을 보여 준다. */
+.crm-workspace.crm-is-editing #reportForm .client-match-status { display: none; }
+.workspace .plus-crm-link {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px;
+  margin: -9px 0 0; padding: 8px 10px; border-radius: 8px;
+  background: rgba(255, 255, 255, .72); border: 1px solid #eddccd;
+  font-size: 12.5px; line-height: 1.45; word-break: keep-all;
+}
+.workspace .plus-crm-link[hidden] { display: none; }
+.plus-crm-link .pcl-cap {
+  flex: none; font-weight: 800; color: #2f5d53; letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+.plus-crm-link .pcl-txt { min-width: 0; color: #4c6165; font-variant-numeric: tabular-nums; }
+.plus-crm-link .pcl-opts { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
+.plus-crm-link .pcl-opts:empty { display: none; }
+.plus-crm-link .pcl-opt {
+  min-height: 30px; padding: 4px 10px; border-radius: 999px;
+  border: 1px solid #e2d3c4; background: #fff; color: #4a3a2e;
+  font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.plus-crm-link .pcl-opt:active { background: #f7efe7; }
+.plus-crm-link[data-state="linked"] { background: #f3f8f6; border-color: #d9e6e1; }
+.plus-crm-link[data-state="search"] { background: rgba(255, 255, 255, .5); border-color: #ece4dc; }
+.plus-crm-link[data-state="search"] .pcl-cap { color: #74838a; }
+.plus-crm-link[data-state="search"] .pcl-txt { color: #8d9aa0; }
+.plus-crm-link[data-state="pick"],
+.plus-crm-link[data-state="none"] { background: #fff7f1; border-color: #f1dccb; }
+.plus-crm-link[data-state="pick"] .pcl-cap,
+.plus-crm-link[data-state="none"] .pcl-cap { color: #a35a24; }
+.plus-crm-link[data-state="pick"] .pcl-txt,
+.plus-crm-link[data-state="none"] .pcl-txt { color: #8a6144; }
+@media (max-width: 900px) {
+  .workspace .plus-crm-link { font-size: 12.5px; padding: 8px 9px; }
+  .plus-crm-link .pcl-opt { min-height: 32px; }
+}
+
+/* ===== v18: 알림 설정(일일보고 미완료 푸시) 창 다듬기 ===== */
+#notificationsOverlay .plus-notify-lead {
+  margin: 0 0 16px; padding: 9px 11px; border-radius: 6px;
+  background: #fff6ef; border: 1px solid #f2ddcd; color: #8a5637;
+  font-size: 12.5px; line-height: 1.55; word-break: keep-all;
+}
+#notificationsOverlay .plus-notify-toggle { margin: 0; padding: 10px 11px; border: 1px solid #e3e9ed; border-radius: 6px; background: #f8fafb; font-size: 14px; }
+#notificationsOverlay .plus-notify-toggle span { font-weight: 700; color: #33484f; }
+#notificationsOverlay .plus-notify-state {
+  margin: 2px 0 10px; font-size: 12.5px; font-weight: 700; color: #355f56;
+  font-variant-numeric: tabular-nums;
+}
+#notificationsOverlay .plus-notify-state.off { color: #86949b; font-weight: 600; }
+#notificationsOverlay .plus-notify-sample {
+  display: flex; align-items: center; gap: 10px;
+  padding: 11px 12px; border-radius: 10px;
+  background: #25333a; color: #fff; box-shadow: 0 10px 24px rgba(20, 36, 43, .22);
+  margin: 0 0 4px;
+}
+#notificationsOverlay .plus-notify-sample[hidden] { display: none; }
+#notificationsOverlay .plus-notify-sample .pn-time {
+  flex: none; padding: 3px 7px; border-radius: 999px;
+  background: rgba(255, 255, 255, .16); font-size: 11.5px; font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+#notificationsOverlay .plus-notify-sample .pn-body { font-size: 12.5px; line-height: 1.5; }
+#notificationsOverlay .plus-notify-sample .pn-body b { display: block; font-size: 13px; }
+#notificationsOverlay .plus-notify-note { margin: 8px 0 0; font-size: 11.5px; color: #97a3a9; line-height: 1.5; }

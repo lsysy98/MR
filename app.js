@@ -41,6 +41,21 @@ var productGroups = [
 ];
 var productCategoryOrder = ["항생제", "진통제", "소화기제", "구강소독제"];
 var productRepresentativeOrder = ["항생제", "진통제", "소화기제"];
+/* 같은 계열에서 대표 품목은 ‘가장 비싼 품목’으로 고른다(비싼 순 배열).
+   항생제 순서는 사용자 지정(세파클리 > 아목시클라 > 아목시스), 구강소독제는 용량 순(100ml > 15ml).
+   진통제·소화기제 단가 순서가 실제와 다르면 이 배열만 고치면 된다. */
+var productPriceOrder = {
+  "항생제": ["세파클리", "아목시클라", "아목시스"],
+  "진통제": ["아세클로페낙", "나프록소", "록소리펜"],
+  "소화기제": ["에스오메프라졸", "모사프리", "알마펜"],
+  "구강소독제": ["클로르 100ml", "클로르 15ml"]
+};
+/* 예전 기록에 남은 뭉뚱그린 품목값을 실제 품목 목록으로 편다(수정 화면에서 그 품목들이 선택된 채로 열린다) */
+var legacyProductMap = {
+  "3제+클로르": ["아목시스", "록소리펜", "모사프리", "클로르 100ml"],
+  "3제": ["아목시스", "록소리펜", "모사프리"],
+  "클로르": ["클로르 100ml"]
+};
 var productOptionSet = productGroups.reduce(function(map, group) {
   group.items.forEach(function(item) { map[item] = true; });
   return map;
@@ -79,6 +94,7 @@ var productChooseText = document.getElementById("productChooseText");
 var productSummaryText = document.getElementById("productSummaryText");
 var productOverlay = document.getElementById("productOverlay");
 var productOptionGroups = document.getElementById("productOptionGroups");
+var productPickedText = document.getElementById("productPickedText");
 var productClearBtn = document.getElementById("productClearBtn");
 var productDoneBtn = document.getElementById("productDoneBtn");
 var amountInput = document.getElementById("amount");
@@ -1372,6 +1388,29 @@ function productGroupByName(name) {
     return group.items.indexOf(name) >= 0;
   }) || null;
 }
+/* 계열 안에서 가장 비싼 품목(대표) — 순서 배열에 없으면 그 계열의 첫 품목 */
+function productTopItem(groupName, items) {
+  var order = productPriceOrder[groupName] || [];
+  for (var i = 0; i < order.length; i++) {
+    if (items.indexOf(order[i]) >= 0) return order[i];
+  }
+  return items[0] || "";
+}
+/* '3제' 같은 요약값을 실제 품목 목록으로 편다 */
+function expandProductValue(value) {
+  var list = productListFromValue(value);
+  var out = [];
+  list.forEach(function(item) {
+    var mapped = legacyProductMap[item];
+    if (mapped) {
+      mapped.forEach(function(name) { if (out.indexOf(name) < 0) out.push(name); });
+    } else if (out.indexOf(item) < 0) out.push(item);
+  });
+  return out;
+}
+function expandProductText(value) {
+  return expandProductValue(value).join(", ");
+}
 function legacyProductGroups(name) {
   if (name === "3제+클로르") return ["항생제", "진통제", "소화기제", "구강소독제"];
   if (name === "3제") return ["항생제", "진통제", "소화기제"];
@@ -1409,10 +1448,10 @@ function productComboInfo(value) {
   return { label: productDisplayText(list), key: "other", oralCount: 0, hasChlor: false };
 }
 function productShortLabel(value) {
-  var list = productListFromValue(value);
+  var list = expandProductValue(value);
   if (!list.length) return "";
   var known = list.filter(function(item) { return productOptionSet[item]; });
-  var combo = productComboInfo(value);
+  var combo = productComboInfo(list.join(", "));
   if (!known.length) return combo.label || productDisplayText(list);
 
   var grouped = productGroupsFromList(known);
@@ -1425,9 +1464,7 @@ function productShortLabel(value) {
   var representative = "";
   productRepresentativeOrder.some(function(groupName) {
     if (grouped[groupName] && grouped[groupName].length) {
-      representative = groupName === "항생제"
-        ? ["세파클리", "아목시클라", "아목시스"].find(function(name) { return grouped[groupName].indexOf(name) >= 0; })
-        : grouped[groupName][0];
+      representative = productTopItem(groupName, grouped[groupName]);
       return true;
     }
     return false;
@@ -1462,9 +1499,26 @@ function updateProductSelectionSummary() {
   var display = list.length ? productShortLabel(list.join(", ")) : productDisplayText(list);
   if (productChooseText) productChooseText.textContent = display;
   if (productSummaryText) {
-    productSummaryText.textContent = list.length ? display : "등록 품목을 선택해주세요.";
+    /* 도움말 줄에는 실제 품목 이름을 그대로 — ‘3제’만 보고는 어떤 품목인지 알 수 없기 때문 */
+    productSummaryText.textContent = list.length ? list.join(", ") : "등록 품목을 선택해주세요.";
   }
   if (productChooseBtn) productChooseBtn.classList.toggle("empty", !list.length);
+  updateProductPickedLine(display, list);
+}
+/* 품목 모달 안에서도 고른 결과(계열 요약 + 품목 이름)가 바로 보이게 */
+function updateProductPickedLine(display, list) {
+  if (!productPickedText) return;
+  productPickedText.textContent = "";
+  if (!list.length) {
+    productPickedText.textContent = "아직 고른 품목이 없습니다";
+    return;
+  }
+  var head = document.createElement("b");
+  head.textContent = display;
+  var names = document.createElement("span");
+  names.textContent = list.join(", ");
+  productPickedText.appendChild(head);
+  productPickedText.appendChild(names);
 }
 function renderProductOptions() {
   if (!productOptionGroups) return;
@@ -5135,7 +5189,7 @@ function startEdit(item) {
   clientInput.value = item.client;
   if (branchInput) branchInput.value = item.branchName || "";
   rememberEditedClientMatch(item);
-  productInput.value = item.product || "";
+  productInput.value = expandProductText(item.product || "");
   updateProductSelectionSummary();
   renderProductOptions();
   amountInput.value = String(Number(item.amount || 0) / 10000);

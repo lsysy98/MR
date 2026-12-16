@@ -41,7 +41,8 @@
       if (byId('workspaceTitle').textContent !== title) byId('workspaceTitle').textContent = title;
       if (byId('workspaceSection').textContent !== '보고 현황') byId('workspaceSection').textContent = '보고 현황';
     }
-    document.querySelector('.mobile-tabs [data-view="form"] span').textContent = editTarget ? '보고 수정' : '내 보고';
+    var formTabLabel = document.querySelector('.mobile-tabs [data-view="form"] span');
+    if (formTabLabel) formTabLabel.textContent = editTarget ? '보고 수정' : '내 보고';
     byId('workspaceProfile').hidden = false;
     byId('workspaceReportDate').hidden = false;
     byId('workspaceViewDate').hidden = true;

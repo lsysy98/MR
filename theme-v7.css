@@ -1,0 +1,404 @@
+/* =========================================================
+   MR 일일보고 PLUS — v7
+   ① 이니셜 배지 → 매출 순위 숫자 배지 (일일현황·월간현황·실적·분석)
+   ② 캘린더: 일정 리스트 → 크게 띄우는 월간 달력(7열) + 날짜 상세 모달
+   v6의 크림·순백·피치 톤은 그대로 쓰고, 이 두 가지만 얹는다.
+   ========================================================= */
+
+/* =========================================================
+   ① 매출 순위 숫자 배지
+   ========================================================= */
+
+/* =========================================================
+   ⓪ 상단 이름·날짜 — 흰 상자(배경·테두리·그림자)를 없애고
+      페이지 배경에 녹는 플랫 텍스트/아이콘 버튼으로
+      (드롭다운 동작·터치 영역·가독성은 그대로)
+   ========================================================= */
+body.workspace .workspace-profile,
+body.workspace .workspace-report-date {
+  background: transparent; border: 0; box-shadow: none;
+  padding: 0 2px 0 8px; min-height: 34px; border-radius: 8px;
+  color: #3F3F46; font-weight: 750; letter-spacing: -.012em;
+}
+body.workspace .workspace-profile:hover,
+body.workspace .workspace-profile:focus-within,
+body.workspace .workspace-report-date:hover,
+body.workspace .workspace-report-date:focus-visible {
+  background: transparent; border: 0; box-shadow: none; color: var(--accent-ink);
+}
+body.workspace .workspace-profile > .ui-icon,
+body.workspace .workspace-report-date > .ui-icon { color: #B6B1AA; }
+body.workspace .workspace-profile:hover > .ui-icon,
+body.workspace .workspace-profile:focus-within > .ui-icon,
+body.workspace .workspace-report-date:hover > .ui-icon,
+body.workspace .workspace-report-date:focus-visible > .ui-icon { color: var(--accent); }
+
+/* 카드마다 매출 순서대로 data-rank 가 붙는다 (plus.js) */
+body.workspace #todayOwnerCards > .owner-card .owner-avatar,
+body.workspace #ownerCards > .owner-card .owner-avatar {
+  width: 40px; height: 40px; min-width: 40px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 0; line-height: 1;
+  background: #F7F5F2; color: #3F3F46; border: 0;
+  box-shadow: inset 0 0 0 1.5px rgba(24, 24, 27, .11);
+}
+body.workspace #todayOwnerCards > .owner-card .owner-avatar::after,
+body.workspace #ownerCards > .owner-card .owner-avatar::after {
+  content: attr(data-rank);
+  font-size: 15px; font-weight: 900; letter-spacing: -.03em;
+  font-variant-numeric: tabular-nums;
+}
+/* 완료·연차여도 배지는 순위 숫자 그대로. 완료 표시는 옆 상태 라벨이 맡는다 */
+body.workspace #todayOwnerCards > .owner-card.report-done .owner-avatar,
+body.workspace #todayOwnerCards > .owner-card.report-leave .owner-avatar {
+  background: #F7F5F2; color: #3F3F46;
+  box-shadow: inset 0 0 0 1.5px rgba(24, 24, 27, .11);
+}
+body.workspace #todayOwnerCards > .owner-card.report-done .owner-avatar::after,
+body.workspace #todayOwnerCards > .owner-card.report-leave .owner-avatar::after {
+  content: attr(data-rank); font-size: 15px;
+}
+/* 1·2·3위만 은은한 앰버 강조 */
+body.workspace #todayOwnerCards > .owner-card[data-rank="1"] .owner-avatar,
+body.workspace #ownerCards > .owner-card[data-rank="1"] .owner-avatar {
+  background: linear-gradient(140deg, #FDE9C8, #F8CE8E);
+  color: #92400E;
+  box-shadow: inset 0 0 0 1.5px #EFC183, 0 8px 16px -12px rgba(180, 83, 9, .75);
+}
+body.workspace #todayOwnerCards > .owner-card[data-rank="2"] .owner-avatar,
+body.workspace #ownerCards > .owner-card[data-rank="2"] .owner-avatar {
+  background: #F3EFE9; color: #57534E;
+  box-shadow: inset 0 0 0 1.5px #E1D8CB;
+}
+body.workspace #todayOwnerCards > .owner-card[data-rank="3"] .owner-avatar,
+body.workspace #ownerCards > .owner-card[data-rank="3"] .owner-avatar {
+  background: #F8F1E8; color: #7C5A3B;
+  box-shadow: inset 0 0 0 1.5px #E8DCCB;
+}
+/* 옆 상태 라벨: 완료 = 초록 체크 알약, 연차·미완료도 알약으로 */
+body.workspace #todayOwnerCards .owner-card .daily-status {
+  display: inline-flex; align-items: center; gap: 3px;
+  padding: 1px 8px; border-radius: 999px;
+  font-size: 10.5px; font-weight: 850; line-height: 1.65; background: #F4F2EF; color: #57534E;
+}
+body.workspace #todayOwnerCards .owner-card .daily-status.done {
+  background: #ECFDF5; color: #047857;
+}
+body.workspace #todayOwnerCards .owner-card .daily-status.leave {
+  background: #F1F0ED; color: #6F6A64;
+}
+body.workspace #todayOwnerCards .owner-card .daily-status.missing {
+  background: #F6F4F1; color: #A15C4B;
+}
+
+/* 실적·분석 프로필 카드: 이니셜 원 → 팀 매출 순위 배지 */
+body.workspace .plus-panel .plus-brief-rank {
+  width: 52px; height: 52px; flex: 0 0 auto;
+  display: grid; place-items: center; align-content: center; gap: 0;
+  border-radius: 18px; text-align: center;
+  background: #F7F5F2; color: #3F3F46;
+  box-shadow: inset 0 0 0 1.5px rgba(24, 24, 27, .1);
+}
+body.workspace .plus-panel .plus-brief-rank b {
+  font-size: 22px; font-weight: 900; letter-spacing: -.05em; line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+body.workspace .plus-panel .plus-brief-rank i {
+  font-style: normal; font-size: 9px; font-weight: 900; letter-spacing: .02em;
+  opacity: .7; margin-top: 1px; line-height: 1;
+}
+body.workspace .plus-panel .plus-brief-rank.is-top {
+  background: linear-gradient(140deg, #FDE9C8, #F7C27B);
+  color: #92400E;
+  box-shadow: inset 0 0 0 1.5px #EFBC77, 0 12px 22px -16px rgba(180, 83, 9, .85);
+}
+body.workspace .plus-panel .plus-brief-rank small {
+  display: none;
+}
+@media (max-width: 900px) {
+  body.workspace .plus-panel .plus-brief-rank { width: 46px; height: 46px; border-radius: 15px; }
+  body.workspace .plus-panel .plus-brief-rank b { font-size: 19px; }
+  body.workspace #todayOwnerCards > .owner-card .owner-avatar,
+  body.workspace #ownerCards > .owner-card .owner-avatar { width: 38px; height: 38px; min-width: 38px; }
+  body.workspace #todayOwnerCards > .owner-card .owner-avatar::after { font-size: 14px; }
+}
+
+/* =========================================================
+   ② 캘린더 — 큰 월간 달력
+   ========================================================= */
+body.workspace .plus-panel .plus-calcard {
+  background: #FFFFFF;
+  border: 1px solid rgba(24, 24, 27, .06);
+  border-radius: var(--v6-r-hero, 28px);
+  box-shadow: var(--v6-lift, 0 22px 48px -32px rgba(91, 61, 39, .3));
+  padding: 20px 22px 16px;
+  min-width: 0;
+}
+.plus-cal-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.plus-cal-month { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.plus-cal-month h2 {
+  margin: 0; font-size: 25px; font-weight: 900; letter-spacing: -.045em;
+  color: var(--v6-ink, #18181B); white-space: nowrap;
+}
+.plus-cal-month small {
+  font-size: 11.5px; font-weight: 800; color: #6F6A64; letter-spacing: 0;
+  margin-left: 2px; white-space: nowrap;
+}
+.plus-cal-nav {
+  width: 36px; height: 36px; min-width: 36px; padding: 0;
+  display: inline-grid; place-items: center;
+  border: 1px solid rgba(24, 24, 27, .09); border-radius: 12px;
+  background: #FFFFFF; color: #57534E; cursor: pointer;
+  box-shadow: 0 1px 2px rgba(91, 61, 39, .05);
+}
+.plus-cal-nav .ui-icon { width: 17px; height: 17px; }
+.plus-cal-spacer { margin-left: auto; }
+.plus-cal-top .btn { min-height: 36px; border-radius: 12px; font-size: 13px; font-weight: 800; white-space: nowrap; }
+.plus-cal-top .btn.plus-cal-todaybtn { background: #FFF7F0; border-color: #FBD9C0; color: #C2410C; }
+
+.plus-cal-stats { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.plus-cal-stat {
+  display: inline-flex; align-items: baseline; gap: 4px;
+  padding: 3px 10px; border-radius: 999px;
+  background: #F7F5F2; color: #57534E; font-size: 11px; font-weight: 800;
+}
+.plus-cal-stat b { font-size: 13px; font-weight: 900; color: var(--v6-ink, #18181B); font-variant-numeric: tabular-nums; }
+.plus-cal-stat.is-today { background: #FFF0E5; color: #C2410C; }
+.plus-cal-stat.is-today b { color: #C2410C; }
+
+.plus-cal-filter { margin: 0 0 12px; display: block; }
+body.workspace .plus-cal-filter .plus-seg {
+  display: flex; flex-wrap: wrap; width: 100%; gap: 3px; padding: 4px; overflow: visible;
+}
+.plus-cal-filter .plus-seg button { min-height: 27px; padding: 0 9px; font-size: 12px; }
+
+.plus-cal-dow { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-bottom: 5px; }
+.plus-cal-dow span {
+  text-align: center; padding: 3px 0;
+  font-size: 11px; font-weight: 900; letter-spacing: .06em; color: #6F6A64;
+}
+.plus-cal-dow span:first-child { color: #C2410C; }
+.plus-cal-dow span:last-child { color: #2563EB; }
+
+.plus-cal-body { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.plus-cal-cell {
+  position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 3px;
+  min-width: 0; min-height: 104px; padding: 7px 7px 6px;
+  border: 1px solid rgba(24, 24, 27, .085); border-radius: 14px;
+  background: #FFFDFB; color: inherit; text-align: left; overflow: hidden;
+  font: inherit; cursor: pointer;
+  transition: background .12s, border-color .12s;
+}
+
+/* ---------- 달력 칸: 팀 일일보고 완료 / 연차 ---------- */
+.plus-cal-cell .plus-cal-marks {
+  position: absolute; top: 4px; right: 5px;
+  display: grid; gap: 2px; justify-items: end; pointer-events: none;
+}
+.plus-cal-cell .plus-cal-marks b {
+  font-size: 8.5px; font-weight: 900; line-height: 1; letter-spacing: -.02em;
+  padding: 3px 5px; border-radius: 5px; color: #fff; white-space: nowrap;
+}
+.plus-cal-cell .plus-cal-marks b.done { background: #059669; box-shadow: 0 4px 10px -6px rgba(5, 150, 105, .95); }
+.plus-cal-cell .plus-cal-marks b.leave { background: #7C3AED; box-shadow: 0 4px 10px -6px rgba(124, 58, 237, .95); }
+.plus-cal-cell.is-done {
+  background: linear-gradient(165deg, #DBFAE9 0%, #F5FEF9 78%);
+  border-color: #34D399;
+  box-shadow: inset 0 0 0 1.5px #6EE7B7, 0 10px 22px -22px rgba(5, 150, 105, .85);
+}
+.plus-cal-cell.is-done .plus-cal-num { color: #047857; }
+.plus-cal-cell.is-leave {
+  background: linear-gradient(165deg, #EFE9FF 0%, #FAF7FF 78%);
+  border-color: #A78BFA;
+  box-shadow: inset 0 0 0 1.5px #C4B5FD, 0 10px 22px -22px rgba(109, 40, 217, .85);
+}
+.plus-cal-cell.is-leave .plus-cal-num { color: #6D28D9; }
+.plus-cal-cell.is-done.is-leave {
+  background: linear-gradient(150deg, #DBFAE9 0%, #EFE9FF 100%);
+  border-color: #34D399;
+}
+.plus-cal-cell.is-today.is-done,
+.plus-cal-cell.is-today.is-leave { border-color: #EA580C; box-shadow: inset 0 0 0 1.5px rgba(234, 88, 12, .55), 0 12px 24px -22px rgba(194, 65, 12, .8); }
+/* 일일현황 7인 도트도 같은 색으로 — 완료 초록, 연차 보라 */
+body.workspace .v5-dots > i.st-done { background: #10B981; box-shadow: 0 0 0 2px #A7F3D0; }
+body.workspace .v5-dots > i.st-leave { background: #8B5CF6; box-shadow: 0 0 0 2px #DDD6FE; }
+.plus-cal-cell.is-out { background: transparent; border-color: transparent; opacity: .38; cursor: default; }
+.plus-cal-cell.is-today {
+  border-color: rgba(234, 88, 12, .45);
+  background: linear-gradient(165deg, #FFF4E8 0%, #FFFFFF 72%);
+  box-shadow: 0 12px 24px -22px rgba(194, 65, 12, .8);
+}
+.plus-cal-num {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 22px; height: 22px; padding: 0 5px; border-radius: 999px;
+  align-self: flex-start;
+  font-size: 12.5px; font-weight: 850; color: #3F3F46;
+  font-variant-numeric: tabular-nums; line-height: 1;
+}
+.plus-cal-cell.is-sun .plus-cal-num { color: #C2410C; }
+.plus-cal-cell.is-sat .plus-cal-num { color: #2563EB; }
+.plus-cal-cell.is-today .plus-cal-num {
+  background: linear-gradient(135deg, #F97316, #C2410C); color: #fff;
+  box-shadow: 0 8px 14px -10px rgba(194, 65, 12, .95);
+}
+.plus-cal-chips { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.plus-cal-chip {
+  display: block; min-width: 0; max-width: 100%;
+  padding: 1.5px 5px; border-radius: 6px;
+  font-size: 10.5px; font-weight: 750; line-height: 1.45; letter-spacing: -.02em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: #F1F4F5; color: #4B5563;
+}
+.plus-cal-chip em { font-style: normal; font-weight: 900; margin-right: 3px; opacity: .92; }
+.plus-cal-chip.cat-meeting { background: #E8F0FE; color: #1D4ED8; }
+.plus-cal-chip.cat-sample { background: #FFF1DC; color: #B45309; }
+.plus-cal-chip.cat-visit { background: #E7F7EE; color: #047857; }
+.plus-cal-chip.cat-edu { background: #F1EAFE; color: #6D28D9; }
+.plus-cal-chip.cat-leave { background: #F1F0ED; color: #57534E; }
+.plus-cal-chip.cat-etc { background: #F1F4F5; color: #4B5563; }
+.plus-cal-more { font-size: 9.5px; font-weight: 850; color: #6F6A64; padding-left: 3px; line-height: 1.4; }
+
+.plus-cal-tools {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  margin-top: 14px; padding-top: 12px; border-top: 1px dashed rgba(24, 24, 27, .1);
+}
+.plus-cal-tools .btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 32px; padding: 0 11px; font-size: 12.5px; border-radius: 10px;
+  white-space: nowrap; line-height: 1; text-decoration: none;
+}
+.plus-cal-tools .btn .ui-icon { width: 15px; height: 15px; }
+.plus-cal-tools .helper { color: #6F6A64; font-size: 11.5px; line-height: 1.5; }
+
+
+/* 링크형 버튼 밑줄 제거 */
+body.workspace .plus-panel a.btn, body.workspace .plus-day-actions a.plus-cal,
+body.workspace .plus-cal-tools a.btn { text-decoration: none; }
+
+
+/* hover 는 마우스가 있는 화면에서만 (터치에서 색이 남지 않게) */
+@media (hover: hover) {
+  .plus-cal-nav:hover { background: #FFF4EA; border-color: var(--v6-peach-line, #FBD9C0); color: #C2410C; }
+  .plus-cal-top .btn.plus-cal-todaybtn:hover { background: #FFEDD5; }
+  .plus-cal-tools .btn:hover { background: #FFF7F0; border-color: #FBD9C0; color: #C2410C; }
+  .plus-cal-cell:hover { background: #FFF8F2; border-color: rgba(234, 88, 12, .32); }
+  .plus-cal-cell.is-out:hover { background: transparent; border-color: transparent; }
+  .plus-day-actions .btn:not(.primary):not(.danger):hover { background: #FFF7F0; color: #C2410C; }
+}
+
+/* ---------- 날짜 상세 모달 ---------- */
+.plus-day-box {
+  width: min(520px, 100%); max-height: calc(100dvh - 40px); overflow-y: auto;
+  background: #fff; border: 1px solid rgba(24, 24, 27, .08); border-radius: 26px;
+  box-shadow: 0 28px 60px -26px rgba(91, 61, 39, .45);
+  padding: 18px 20px 16px;
+}
+.plus-day-head { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 12px; }
+.plus-day-head .plus-day-eyebrow {
+  display: block; font-size: 11px; font-weight: 850; letter-spacing: .06em; color: #8C857E;
+  margin-bottom: 3px;
+}
+.plus-day-head h3 {
+  margin: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  font-size: 22px; font-weight: 900; letter-spacing: -.04em; color: var(--v6-ink, #18181B);
+}
+.plus-day-head h3 em { font-style: normal; font-size: 13px; font-weight: 850; color: #6F6A64; letter-spacing: 0; }
+.plus-day-head .plus-x { margin-left: auto; flex: 0 0 auto; }
+.plus-day-list { display: grid; gap: 8px; }
+.plus-day-item {
+  display: grid; gap: 8px; padding: 12px 13px;
+  border: 1px solid rgba(24, 24, 27, .07); border-radius: 16px; background: #FFFDFB;
+  border-left: 4px solid #D6D3D1;
+}
+.plus-day-item.cat-meeting { border-left-color: #3B82F6; background: #FBFCFF; }
+.plus-day-item.cat-sample { border-left-color: #F59E0B; background: #FFFCF6; }
+.plus-day-item.cat-visit { border-left-color: #10B981; background: #FAFEFC; }
+.plus-day-item.cat-edu { border-left-color: #8B5CF6; background: #FCFBFE; }
+.plus-day-item.cat-leave { border-left-color: #A8A29E; background: #FCFCFB; }
+.plus-day-main { min-width: 0; display: grid; gap: 3px; }
+.plus-day-title {
+  display: flex; align-items: baseline; gap: 7px; flex-wrap: wrap;
+  font-size: 15px; font-weight: 850; color: var(--v6-ink, #18181B); line-height: 1.4;
+}
+.plus-day-title em { font-style: normal; font-size: 13px; font-weight: 900; color: #C2410C; font-variant-numeric: tabular-nums; }
+.plus-day-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: #6F6A64; font-size: 12px; }
+.plus-day-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.plus-day-actions .btn { min-height: 32px; font-size: 12px; padding: 0 10px; border-radius: 9px; white-space: nowrap; }
+.plus-day-actions .btn.danger { color: #B91C1C; border-color: #F3D2D2; }
+.plus-day-empty {
+  padding: 22px 14px; border: 1px dashed rgba(24, 24, 27, .12); border-radius: 16px;
+  background: #FCFBF9; color: #6F6A64; font-size: 13px; text-align: center;
+}
+.plus-day-foot {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  margin-top: 14px; padding-top: 12px; border-top: 1px dashed rgba(24, 24, 27, .1);
+}
+.plus-day-foot .btn.primary { min-height: 40px; border-radius: 12px; font-size: 13.5px; font-weight: 850; }
+.plus-day-foot .helper { color: #6F6A64; font-size: 11.5px; }
+
+@media (max-width: 900px) {
+  body.workspace .plus-panel .plus-calcard { padding: 14px 12px 12px; border-radius: 24px; }
+  .plus-cal-month h2 { font-size: 20px; }
+  .plus-cal-month small { font-size: 10.5px; }
+  .plus-cal-nav { width: 32px; height: 32px; min-width: 32px; border-radius: 10px; }
+  .plus-cal-top .btn { min-height: 32px; font-size: 12px; padding: 0 9px; }
+  .plus-cal-cell { min-height: 84px; padding: 5px 5px 4px; border-radius: 11px; }
+  .plus-cal-chip { font-size: 9.5px; padding: 1px 4px; }
+  .plus-day-box { border-radius: 22px; padding: 16px 15px 14px; }
+  .plus-day-head h3 { font-size: 19px; }
+}
+@media (max-width: 620px) {
+  body.workspace .plus-panel .plus-calcard { padding: 12px 9px 10px; border-radius: 22px; }
+  .plus-cal-top { gap: 6px; }
+  .plus-cal-month h2 { font-size: 18px; }
+  .plus-cal-month small { display: none; }
+  .plus-cal-nav { width: 30px; height: 30px; min-width: 30px; }
+  .plus-cal-dow, .plus-cal-body { gap: 2px; }
+  .plus-cal-dow span { font-size: 9.5px; padding: 2px 0; }
+  .plus-cal-cell { min-height: 56px; padding: 3px 2px 2px; border-radius: 8px; gap: 1px; }
+  .plus-cal-num { min-width: 16px; height: 16px; padding: 0 2px; font-size: 10px; }
+  .plus-cal-chips { gap: 1px; }
+  .plus-cal-chip { font-size: 8px; padding: 1px 2px; border-radius: 4px; line-height: 1.35; letter-spacing: -.03em; }
+  .plus-cal-chip em { display: none; }
+  .plus-cal-more { font-size: 8px; padding-left: 1px; }
+  .plus-cal-stats { gap: 4px; }
+  .plus-cal-stat { font-size: 10px; padding: 2px 8px; }
+  body.workspace .plus-cal-filter { margin-bottom: 10px; }
+  body.workspace .plus-cal-filter .plus-seg {
+    background: transparent; border: 0; box-shadow: none; padding: 0; gap: 5px;
+  }
+  body.workspace .plus-cal-filter .plus-seg button {
+    min-height: 26px; padding: 0 11px; font-size: 11.5px;
+    background: #FFFFFF; border: 1px solid rgba(24, 24, 27, .1); border-radius: 999px; color: #57534E;
+  }
+  body.workspace .plus-cal-filter .plus-seg button.active {
+    background: var(--v6-peach-fill); border-color: var(--v6-peach-line); color: #C2410C;
+    box-shadow: 0 4px 10px -8px rgba(194, 65, 12, .55);
+  }
+  .plus-cal-stat b { font-size: 12px; }
+  .plus-day-actions .btn { flex: 1 1 auto; font-size: 11.5px; padding: 0 8px; }
+  .plus-day-foot .btn.primary { width: 100%; }
+  .plus-day-foot .helper { width: 100%; }
+}
+
+/* ---------- 알림 설정 패널(미니앱) ---------- */
+#notificationsOverlay .plus-notify-toggle {
+  display: flex; align-items: center; gap: 9px; margin: 0 0 14px;
+  padding: 11px 13px; border-radius: 12px;
+  background: #FFF3E9; border: 1px solid #FBD9C0;
+  font-size: 13.5px; font-weight: 850; color: #C2410C; cursor: pointer;
+}
+#notificationsOverlay .plus-notify-toggle input {
+  width: 18px; height: 18px; margin: 0; accent-color: #EA580C; flex: none;
+}
+#notificationsOverlay .tools-status { margin-top: 10px; font-size: 12.5px; line-height: 1.5; }
+#notificationsOverlay .tools-status.error { color: #B91C1C; }
+
+.plus-cal-legend {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px;
+  margin-top: 10px; font-size: 10.5px; font-weight: 750; color: #6F6A64;
+}
+.plus-cal-legend .lg { display: inline-flex; align-items: center; gap: 5px; }
+.plus-cal-legend .lg i { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
+.plus-cal-legend .lg.done i { background: #DBFAE9; border: 1.5px solid #34D399; }
+.plus-cal-legend .lg.leave i { background: #EFE9FF; border: 1.5px solid #A78BFA; }
+.plus-cal-legend .lg.plain { color: #98938C; font-weight: 700; }
