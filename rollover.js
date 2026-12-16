@@ -36,6 +36,9 @@
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
   function num(v) { return Number(v) || 0; }
   function limitFor(owner) { return LIMITS[owner] || LIMIT; }
+  /* 한도(기본 170만 · 성진욱 70만)와 초과 표시는 2027년 1월 수거분부터만 적용한다.
+     2026년 12월 이하는 금액이 넘어도 초과 표시를 띄우지 않는다. */
+  function limitActive(key) { return String(key || '') >= '2027-01'; }
   function man(v) {
     var n = num(v) / 10000;
     return Number.isInteger(n) ? n.toLocaleString('ko-KR') : n.toLocaleString('ko-KR', { maximumFractionDigits: 2 });
@@ -317,6 +320,7 @@
   function autoColKey(owner, reportDate, amount, excludeId) {
     var limit = limitFor(owner), amt = num(amount);
     var k = shiftMonth(keyOf(reportDate), 1);
+    if (!limitActive(k)) return k;        // 2026년 12월 이하 수거분은 한도 미적용
     if (amt > limit) return k;            // 한 건이 한도를 넘으면 밀어도 소용없다 — 그 달에 둔다
     for (var i = 0; i < MAX_HOPS && i < 12; i++) {
       if (monthUsed(owner, k, excludeId) + amt <= limit) break;
@@ -341,8 +345,8 @@
         hops: Math.max(0, monthDiff(bk, k)),
         ahead: Math.max(0, monthDiff(k, bk)),
         blocked: [],
-        over: num(it.amount) > limit,                     // 한 건이 한도를 넘는 경우
-        overMonth: (byMonth[k] || 0) > limit,             // 그 달 합계가 한도를 넘는 경우
+        over: limitActive(k) && num(it.amount) > limit,                     // 한 건이 한도를 넘는 경우 (2027-01부터)
+        overMonth: limitActive(k) && (byMonth[k] || 0) > limit,             // 그 달 합계가 한도를 넘는 경우
         capped: false
       };
     });
@@ -367,7 +371,7 @@
       else { gc += 1; gs += num(i.amount); }
     });
     return {
-      key: key, limit: limit, total: s.total, count: s.list.length,
+      key: key, limit: limit, limited: limitActive(key), total: s.total, count: s.list.length,
       newCount: nc, newSum: ns, growthCount: gc, growthSum: gs,
       inSum: s.inflow.reduce(function (n, i) { return n + num(i.amount); }, 0),
       outSum: s.outflow.reduce(function (n, i) { return n + num(i.amount); }, 0),
@@ -377,6 +381,7 @@
 
   function remainChip(st) {
     if (!st.count) return { text: '보고 없음', cls: '' };
+    if (st.limited === false) return { text: '한도 미적용', cls: 'off' };
     if (st.remain > 0) return { text: man(st.remain) + '만 남음', cls: 'ok' };
     if (st.remain === 0) return { text: '한도 꽉 참', cls: 'zero' };
     return { text: (st.limit ? man(st.limit) + '만 초과 +' + man(-st.remain) + '만' : '+' + man(-st.remain) + '만 초과'), cls: 'over' };
@@ -399,6 +404,7 @@
     var remain = limit - s.total;
     var h = '';
     if (s.total === 0) h += '<span class="m-chip mute">아직 보고 없음</span>';
+    else if (!limitActive(s.key)) h += '<span class="m-chip mute">한도 미적용</span>';
     else if (remain > 0) h += '<span class="m-chip remain">' + man(remain) + '만 원 남음</span>';
     else if (remain === 0) h += '<span class="m-chip remain zero">한도 꽉 참</span>';
     else h += '<span class="m-chip remain over">한도 초과 +' + man(-remain) + '만</span>';
@@ -445,7 +451,7 @@
     var moved = mk !== bk;
     var rolled = moved && mk > bk;
     var ahead = moved && mk < bk;
-    var over = !!(it.roll && it.roll.over);
+    var over = limitActive(mk) && !!(it.roll && it.roll.over);
     var cls = 'm-entry' + (rolled ? ' rolled' : '') + (ahead ? ' ahead' : '') + (pulseId === it.id ? ' fresh' : '');
     var badges = '';
     if (rolled) {
@@ -525,9 +531,10 @@
   /* ---------- 월 아코디언 (슬림) ---------- */
   function tabHtml(key, items, limit, isActive) {
     var st = monthStat(key, items, limit);
+    var limited = limitActive(key);
     var pct = Math.max(0, Math.min(100, (st.total / st.limit) * 100));
     var chip = remainChip(st);
-    var over = st.total > st.limit;          // 한도를 넘은 달 — 접혀 있어도 박스 자체를 빨갘게
+    var over = limited && st.total > st.limit;   // 한도를 넘은 달(2027-01부터) — 박스 자체를 빨갛게
     var flag = '';
     if (over) flag = '<span class="mf-flag bad">초과</span>';
     else if (key === BASE_KEY) flag = '<span class="mf-flag soft">기준월</span>';
@@ -552,13 +559,13 @@
       '<span class="mtab-full" aria-hidden="true">' +
       '<span class="mf-top">' +
       '<span class="mf-name"><span class="n">' + num(key.slice(5, 7)) + '</span><span class="w">월</span></span>' + flag +
-      '<span class="mf-tot"><b>' + man(st.total) + '</b><em>만 / ' + man(st.limit) + '만</em></span>' +
+      '<span class="mf-tot"><b>' + man(st.total) + '</b><em>' + (limited ? '만 / ' + man(st.limit) + '만' : '만') + '</em></span>' +
       '</span>' +
       '<span class="mf-line">' +
       '<span class="mf-k">신규 <b>' + st.newCount + '</b></span><span class="mf-dot">·</span>' +
       '<span class="mf-k">증대 <b>' + st.growthCount + '</b></span>' +
       '<span class="mf-rem ' + chip.cls + '">' + chip.text + '</span>' +
-      '<span class="mf-gauge' + (st.total > st.limit ? ' over' : '') + '"><i style="width:' + pct.toFixed(2) + '%"></i></span>' +
+      (limited ? '<span class="mf-gauge' + (over ? ' over' : '') + '"><i style="width:' + pct.toFixed(2) + '%"></i></span>' : '') +
       '</span>' +
       '</span>' +
       '</button>';
@@ -649,13 +656,15 @@
   /* ---------- 위로 스크롤하면 붙는 미니 요약 바 (딱 한눈에) ---------- */
   function miniBarHtml(key, items, limit) {
     var st = monthStat(key, items, limit);
+    var limited = limitActive(key);
     var cls = '', text = '';
     if (!st.count) { cls = 'full'; text = '보고 없음'; }
+    else if (!limited) { text = '한도 미적용'; }
     else if (st.remain > 0) { text = man(st.remain) + '만 남음'; }
     else if (st.remain === 0) { cls = 'full'; text = '한도 꽉 참'; }
     else { cls = 'over'; text = '+' + man(-st.remain) + '만 초과'; }
     return '<span class="mb-month">' + monthName(key) + '</span>' +
-      '<span class="mb-amt' + (st.remain < 0 ? ' over' : '') + '"><b>' + man(st.total) + '</b><span class="u">만</span></span>' +
+      '<span class="mb-amt' + (limited && st.remain < 0 ? ' over' : '') + '"><b>' + man(st.total) + '</b><span class="u">만</span></span>' +
       '<span class="mb-new">(신' + st.newCount + ')</span>' +
       '<span class="mb-dot">·</span>' +
       '<span class="mb-tag ' + cls + '">' + text + '</span>';
@@ -771,11 +780,16 @@
   function monthDetailHtml(key, items, limit) {
     limit = limit || LIMIT;
     var s = summary(key, items);
+    var limited = limitActive(key);
     var remain = limit - s.total;
     var out = s.outflow.reduce(function (n, i) { return n + num(i.amount); }, 0);   // 이월·앞당김으로 나간 금액
     var pct = Math.max(0, Math.min(100, (s.total / limit) * 100));
-    var overBy = Math.max(0, s.total - limit);
-    var headLine = overBy
+    var overBy = limited ? Math.max(0, s.total - limit) : 0;
+    var headLine = !limited
+      ? (s.list.length
+        ? '<span class="mh-cnt">한도 미적용</span><span class="mh-dot">·</span><span class="mh-cnt">' + s.list.length + '건</span>'
+        : '<span class="mh-cnt">보고 없음</span>')
+      : overBy
       ? '<span class="mh-over-badge" title="' + esc('월 한도 ' + man(limit) + '만 · 이 달 수거 ' + man(s.total) + '만 · 넘어도 막지 않고 그대로 둡니다') + '">' +
         man(limit) + '만 초과<em>+' + man(overBy) + '만</em></span>'
       : (s.list.length
@@ -784,9 +798,9 @@
         : '<span class="mh-cnt">보고 없음</span>');
     return '<div class="mh-top">' +
       '<span class="mh-name">' + monthName(key) + '</span>' +
-      '<span class="mh-amt"><b class="num">' + man(s.total) + '</b><em>만 / ' + man(limit) + '만</em></span>' +
+      '<span class="mh-amt"><b class="num">' + man(s.total) + '</b><em>' + (limited ? '만 / ' + man(limit) + '만' : '만') + '</em></span>' +
       '</div>' +
-      '<div class="mh-gauge' + (overBy ? ' over' : '') + '"><i style="width:' + pct.toFixed(2) + '%"></i></div>' +
+      (limited ? '<div class="mh-gauge' + (overBy ? ' over' : '') + '"><i style="width:' + pct.toFixed(2) + '%"></i></div>' : '') +
       '<div class="mh-line' + (overBy ? ' over' : '') + '">' + headLine + '</div>' +
       entriesHtml(s, currentOwner()) +
       '<p class="m-hintline">보고·거래처 추가는 <b>CRM</b>에서만 · 여기서는 카드의 <b>수정</b>으로 금액·수거월을 고치거나 <b>삭제</b>할 수 있습니다</p>' +
@@ -834,11 +848,11 @@
       '<aside class="mrro-side">' +
       '<section class="mrro-panel"><details><summary id="mrroLogSum">배정 결정 로그</summary><ol class="mrro-log" id="mrroLog"></ol></details></section>' +
       '<section class="mrro-panel"><details><summary>규칙 정리</summary><ol class="mrro-rules">' +
-      '<li><span class="n">1</span><span><b>월 한도 <span class="rule-lim">170만</span></b> · 담당자마다 신규 + 매출증대를 합쳐 한 달 <span class="rule-lim">170만</span> 원 · 성진욱 <b>70만</b></span></li>' +
+      '<li><span class="n">1</span><span><b>월 한도 <span class="rule-lim">170만</span></b> · 담당자마다 신규 + 매출증대를 합쳐 한 달 <span class="rule-lim">170만</span> 원 · 성진욱 <b>70만</b> · <b>2027년 1월 수거분부터 적용</b>(2026년 12월 이하는 초과 표시 없음)</span></li>' +
       '<li><span class="n">2</span><span><b>보고 + 1개월</b> · 보고한 달의 <b>다음 달</b>이 기본 수거월입니다 · 12월 보고 → 1월 수거, 1월 보고 → 2월 수거</span></li>' +
       '<li><span class="n">3</span><span><b>처음 보고만 자동 이월</b> · 새 보고의 기본 수거월(보고 다음 달)이 한도를 넘으면 그다음 달, 그것도 넘으면 또 그다음 달로 넘깁니다</span></li>' +
       '<li><span class="n">4</span><span><b>자유 이동</b> · 카드의 <b>← 2월</b> / <b>2월 →</b> 나 <b>수정</b>으로 옮긴 뒤에는 한도를 넘어도 <b>막지 않고 밀지도 않습니다</b> · 옮긴 달에 그대로 · 보고일자는 그대로</span></li>' +
-      '<li><span class="n">5</span><span><b>한도 초과는 경고만</b> · 그 달 월 박스가 빨간 <b>초과</b>로 표시되고, 카드에는 <b>170만 초과</b>(성진욱 <b>70만 초과</b>) 배지만 붙습니다</span></li>' +
+      '<li><span class="n">5</span><span><b>한도 초과는 경고만</b> · 2027년 1월 수거분부터, 그 달 월 박스(접힌 박스·펼친 박스 모두)가 빨간 <b>초과</b>로 표시되고, 카드에는 <b>170만 초과</b>(성진욱 <b>70만 초과</b>) 배지만 붙습니다</span></li>' +
       '<li><span class="n">6</span><span><b>기준월</b> · 1월(기준월)에는 <b>12월 보고분</b>이 기본으로 들어가고 넘치면 2월로 넘어갑니다(1월 보고는 2월 수거). 12월 실적은 건드리지 않습니다</span></li>' +
       '<li><span class="n">7</span><span><b>보고일 고정 · 수거월 이동</b> · 카드의 <b>보고 12/2</b>는 어느 달로 옮겨도 그대로 남고, 옮기는 것은 <b>수거월</b>뿐입니다. 월간현황 집계도 수거월 기준입니다</span></li>' +
       '</ol>' +
@@ -858,7 +872,8 @@
     if (!box) return;
     var key = state.activeMonth || BASE_KEY;
     var st = monthStat(key, items, limit);
-    var overBy = Math.max(0, st.total - limit);
+    var limited = limitActive(key);
+    var overBy = limited ? Math.max(0, st.total - limit) : 0;
     var pending = pendingCount();
     var appliedAt = LIVE ? liveApplied().at : 0;
     function clockText(ms) {
@@ -871,7 +886,7 @@
       '<span class="mt-who"><b>' + esc(owner) + '</b><em>월 ' + man(limit) + '만</em></span>' +
       (overBy
         ? '<span class="mt-over"><b>' + man(limit) + '만 초과</b> +' + man(overBy) + '만</span>'
-        : '<span class="mt-hint">' + monthName(key) + ' 수거 ' + man(st.total) + '만</span>') +
+        : '<span class="mt-hint">' + monthName(key) + ' 수거 ' + man(st.total) + '만' + (limited ? '' : ' · 한도 미적용') + '</span>') +
       '<span class="mt-right">' +
       (LIVE
         ? '<button class="mt-apply' + (pending ? ' on' : '') + '" type="button" data-mrro-action="apply"' +

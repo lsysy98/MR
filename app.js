@@ -5126,7 +5126,8 @@ function render() {
   document.getElementById("growthAmount").textContent = wonMan(summary.growth.amount);
   document.getElementById("growthCount").textContent = summary.growth.count + "건";
   document.getElementById("doneRate").textContent = achievementRate + "%";
-  document.getElementById("doneCount").textContent = "총매출 " + wonMan(summary.total.amount) + " / 목표 " + wonMan(targetAmount);
+  document.getElementById("doneCount").textContent = "목표 " + wonMan(targetAmount);
+  document.getElementById("doneCount").title = "총매출 " + wonMan(summary.total.amount) + " / 목표 " + wonMan(targetAmount);
   document.getElementById("empty").style.display = items.length ? "none" : "block";
   renderOwnerCards(items);
   renderMeetingCards(items);

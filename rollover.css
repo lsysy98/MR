@@ -115,10 +115,10 @@ body.workspace .mrro .mt-btns .btn.add:hover { background: var(--m-accent-soft);
   scrollbar-width: none; -ms-overflow-style: none;
 }
 .mrro-rail::-webkit-scrollbar { height: 0; width: 0; display: none; }
-.mrro-macc.scrollable .mrro-rail { scrollbar-width: thin; scrollbar-color: var(--m-accent) var(--m-track); padding-bottom: 2px; }
-.mrro-macc.scrollable .mrro-rail::-webkit-scrollbar { display: block; height: 6px; }
-.mrro-macc.scrollable .mrro-rail::-webkit-scrollbar-track { background: var(--m-track); border-radius: 99px; }
-.mrro-macc.scrollable .mrro-rail::-webkit-scrollbar-thumb { background: var(--m-accent); border-radius: 99px; }
+/* 월 상자 레일 — 좌우 화살표·터치 스크롤로 넘긴다. 가로 스크롤바는 그리지 않는다
+   (주황 막대가 활성 월 박스 아래로 삐져나와 게이지처럼 보이던 문제). */
+.mrro-macc.scrollable .mrro-rail { scrollbar-width: none; -ms-overflow-style: none; padding-bottom: 0; }
+.mrro-macc.scrollable .mrro-rail::-webkit-scrollbar { display: none; height: 0; width: 0; }
 .mrro-arrow {
   flex: 0 0 24px; width: 24px; min-width: 24px; height: 42px; align-self: center; padding: 0 0 2px;
   display: grid; place-items: center; border: 1px solid var(--m-line); border-radius: 10px;
@@ -195,11 +195,15 @@ body.workspace .mrro .mt-btns .btn.add:hover { background: var(--m-accent-soft);
 .mf-rem { margin-left: auto; font-size: 9.5px; font-weight: 800; border-radius: 999px; padding: 1px 6px; background: var(--m-ok-soft); color: var(--m-ok); white-space: nowrap; }
 .mf-rem.zero { background: var(--m-warn-soft); color: var(--m-warn); }
 .mf-rem.over { background: var(--m-bad-soft); color: var(--m-bad); }
-.mf-gauge { position: relative; height: 4px; border-radius: 99px; background: var(--m-track); overflow: hidden; margin-top: 1px; flex: 1 0 100%; }
+.mf-rem.off { background: #EFEBE5; color: #6F6A64; }
+.mf-gauge { position: relative; height: 4px; border-radius: 99px; background: var(--m-track); overflow: hidden; margin-top: 1px; flex: 1 0 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
+.mf-gauge i { max-width: 100%; }
 .mf-gauge i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 99px; background: linear-gradient(90deg, #FFA768, #EA580C 62%, #C2410C); transition: width .5s cubic-bezier(.2, .8, .2, 1); }
 .mf-gauge.over i { background: repeating-linear-gradient(135deg, #E2540B 0 4px, #B91C1C 4px 8px); }
 @media (max-width: 679px) {
   .mf-flag { display: none; }
+  /* 펼친(활성) 월 박스에도 빨간 초과 배지는 꼭 보이게 */
+  .mf-flag.bad { display: inline-block; }
   .mf-tot b { font-size: 14px; }
   .mf-tot em { font-size: 9.5px; }
 }
