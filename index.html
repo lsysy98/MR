@@ -2497,13 +2497,13 @@
   <link rel="stylesheet" href="workspace.css?v=20261209-pace-v4">
   <link rel="stylesheet" href="guide.css?v=2">
   <link rel="stylesheet" href="crm-report.css?v=20261123">
-  <link rel="stylesheet" href="theme-v4.css?v=20261217-plus2">
-  <link rel="stylesheet" href="theme-v6.css?v=20261217-plus2">
-  <link rel="stylesheet" href="theme-v7.css?v=20261217-plus2">
-  <link rel="stylesheet" href="v18.css?v=20261217-plus2">
-  <link rel="stylesheet" href="plus.css?v=20261217-plus2">
-  <link rel="stylesheet" href="rollover.css?v=20261217-plus2">
-  <link rel="stylesheet" href="dock.css?v=20261217-plus2">
+  <link rel="stylesheet" href="theme-v4.css?v=20261217-plus3">
+  <link rel="stylesheet" href="theme-v6.css?v=20261217-plus3">
+  <link rel="stylesheet" href="theme-v7.css?v=20261217-plus3">
+  <link rel="stylesheet" href="v18.css?v=20261217-plus3">
+  <link rel="stylesheet" href="plus.css?v=20261217-plus3">
+  <link rel="stylesheet" href="rollover.css?v=20261217-plus3">
+  <link rel="stylesheet" href="dock.css?v=20261217-plus3">
 </head>
 <body class="view-today workspace crm-workspace">
   <header class="workspace-topbar">
@@ -2656,7 +2656,8 @@
           <div class="metric"><span>전체</span><strong id="totalAmount">0원</strong><small id="totalCount">0건</small></div>
           <div class="metric"><span>신규</span><strong id="newAmount">0원</strong><small id="newCount">0건</small></div>
           <div class="metric"><span>매출증대</span><strong id="growthAmount">0원</strong><small id="growthCount">0건</small></div>
-          <div class="metric"><span>목표 달성율</span><strong id="doneRate">0%</strong><small id="doneCount">총매출 0원 / 목표 0원</small></div>
+          <div class="metric"><span>목표 달성율</span><strong id="doneRate">0%</strong><small id="doneCount">목표 0원</small></div>
+          <div class="summary-gauge" id="doneGauge" role="progressbar" aria-label="목표 달성율" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="doneGaugeFill"></i></div>
         </div>
       </div>
       <section class="dashboard-owner-list">
@@ -3130,18 +3131,18 @@
       <footer><button class="btn primary" type="button" id="notificationEnable" disabled>알림 받기</button><div class="tools-actions"><button class="btn" type="button" id="notificationTest" disabled>시험 알림</button><button class="btn" type="button" id="notificationDisable" disabled>이 기기 알림 해제</button></div></footer>
     </section>
   </div>
-  <script src="app.js?v=20261217-plus2"></script>
+  <script src="app.js?v=20261217-plus3"></script>
   <script src="site-tools.js?v=20260918-notifications-4"></script>
   <script src="branch-headquarters.js?v=20260929-all-owner-branches"></script>
   <script src="analytics.js?v=20261123-collection-label"></script>
-  <script src="workspace.js?v=20261217-plus2"></script>
+  <script src="workspace.js?v=20261217-plus3"></script>
   <link rel="stylesheet" href="sales-plan.css?v=20261018">
   <script src="sales-plan-clients.js?v=20261018"></script>
   <script src="sales-plan.js?v=20261103-team-goals"></script>
-  <script src="crm-report.js?v=20261217-plus2"></script>
-  <script src="plus-live.js?v=20261217-plus2"></script>
-  <script src="plus.js?v=20261217-plus2"></script>
-  <script src="rollover.js?v=20261217-plus2"></script>
+  <script src="crm-report.js?v=20261217-plus3"></script>
+  <script src="plus-live.js?v=20261217-plus3"></script>
+  <script src="plus.js?v=20261217-plus3"></script>
+  <script src="rollover.js?v=20261217-plus3"></script>
   <div class="plus-alert-overlay" id="plusAlertOverlay" aria-hidden="true"></div>
   <div class="plus-alert-overlay" id="plusDayOverlay" aria-hidden="true"></div>
   <div class="plus-alert-overlay" id="plusFormOverlay" aria-hidden="true"></div>

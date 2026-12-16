@@ -5128,6 +5128,13 @@ function render() {
   document.getElementById("doneRate").textContent = achievementRate + "%";
   document.getElementById("doneCount").textContent = "목표 " + wonMan(targetAmount);
   document.getElementById("doneCount").title = "총매출 " + wonMan(summary.total.amount) + " / 목표 " + wonMan(targetAmount);
+  var doneGauge = document.getElementById("doneGauge");
+  var doneGaugeFill = document.getElementById("doneGaugeFill");
+  if (doneGaugeFill) doneGaugeFill.style.width = Math.max(0, Math.min(100, achievementRate)) + "%";
+  if (doneGauge) {
+    doneGauge.setAttribute("aria-valuenow", String(Math.max(0, Math.min(100, achievementRate))));
+    doneGauge.setAttribute("aria-valuetext", "목표 달성율 " + achievementRate + "% · 총매출 " + wonMan(summary.total.amount) + " / 목표 " + wonMan(targetAmount));
+  }
   document.getElementById("empty").style.display = items.length ? "none" : "block";
   renderOwnerCards(items);
   renderMeetingCards(items);

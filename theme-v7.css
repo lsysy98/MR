@@ -430,31 +430,80 @@ body.workspace #todayOwnerCards > .owner-card .owner-avatar::after,
 body.workspace #ownerCards > .owner-card .owner-avatar::after {
   display: block; margin: 0; padding: 0; line-height: 1;
   font-variant-numeric: tabular-nums;
-  transform: translateY(0.25px);
 }
 
-/* 월간현황 요약 카드 4장 — 같은 3단 구조·같은 여백·한 줄 보조문구 */
+/* =========================================================
+   ② 월간현황 요약 — 일일현황 히어로 카드와 같은 하나의 카드로 통일
+      상단 좌: 전체 / 상단 우: 목표 달성율
+      하단 좌우: 신규 · 매출증대 회색 타일 / 맨 아래 달성률 게이지
+   ========================================================= */
+body.workspace .dashboard .summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+  grid-template-areas: "total done" "new growth" "gauge gauge";
+  gap: 10px;
+  padding: 22px 22px 18px;
+  border: 0; border-radius: var(--v6-r-hero);
+  background: linear-gradient(170deg, var(--v6-peach-top) 0%, #FFFFFF 46%);
+  box-shadow: 0 22px 44px -34px rgba(91, 61, 39, .42), inset 0 1px 0 #FFFFFF;
+}
 body.workspace .dashboard .summary > .metric,
 body.workspace .dashboard .summary > .metric:nth-child(n+3) {
   display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start;
-  gap: 3px; padding: 14px 15px 13px; min-height: 0;
-  border: 1px solid rgba(24, 24, 27, .07); border-radius: 16px;
-  background: #fff; box-shadow: var(--v4-shadow);
+  gap: 3px; padding: 13px 15px; min-height: 0;
+  border: 0; border-radius: var(--v6-r-tile); background: var(--v6-warm); box-shadow: none;
   text-align: left;
 }
 body.workspace .dashboard .summary > .metric > span {
-  display: block; margin: 0; font-size: 12px; line-height: 16px; font-weight: 700;
-  letter-spacing: 0; color: #6F6A64;
+  display: block; margin: 0; font-size: 11.5px; line-height: 16px; font-weight: 800;
+  letter-spacing: .04em; color: #6F6A64;
 }
 body.workspace .dashboard .summary > .metric > strong {
-  display: block; margin: 0; font-size: 22px; line-height: 28px; font-weight: 800;
-  letter-spacing: -.03em;
+  display: block; margin: 0; font-size: 25px; line-height: 1.1; font-weight: 850;
+  letter-spacing: -.04em;
 }
 body.workspace .dashboard .summary > .metric > small,
 body.workspace .dashboard .summary > .metric > small#doneCount {
   display: block; margin: 0; max-width: 100%;
-  font-size: 11.5px; line-height: 16px; font-weight: 600; color: #6F6A64;
+  font-size: 11.5px; line-height: 16px; font-weight: 700; color: #6F6A64;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* 배치 — DOM 순서(전체·신규·매출증대·목표달성율)는 그대로 두고 자리만 바꾼다 */
+body.workspace .dashboard .summary > .metric:nth-child(1) { grid-area: total; }
+body.workspace .dashboard .summary > .metric:nth-child(2) { grid-area: new; }
+body.workspace .dashboard .summary > .metric:nth-child(3) { grid-area: growth; }
+body.workspace .dashboard .summary > .metric:nth-child(4) { grid-area: done; }
+
+/* 상단 왼쪽 — 전체 (히어로 숫자) */
+body.workspace .dashboard .summary > .metric:nth-child(1) {
+  background: transparent; box-shadow: none; border-radius: 0; padding: 0 0 6px 15px;
+}
+body.workspace .dashboard .summary > .metric:nth-child(1) > strong {
+  font-size: 46px; font-weight: 900; letter-spacing: -.055em; color: var(--v6-ink);
+}
+/* 상단 오른쪽 — 목표 달성율 */
+body.workspace .dashboard .summary > .metric:nth-child(4) {
+  background: transparent; box-shadow: none; border-radius: 0; padding: 0 15px 6px 0;
+  align-items: flex-end; text-align: right;
+}
+body.workspace .dashboard .summary > .metric:nth-child(4) > strong {
+  font-size: 46px; font-weight: 900; letter-spacing: -.05em; color: var(--v6-accent-ink);
+}
+/* 하단 회색 타일 — 신규 · 매출증대 (일일현황과 같은 색) */
+body.workspace .dashboard .summary > .metric:nth-child(2) > strong { color: var(--v6-accent-ink); }
+body.workspace .dashboard .summary > .metric:nth-child(3) > strong { color: var(--v6-blue); }
+
+/* 달성률 게이지 — 일일현황 팀 누적 막대와 같은 톤 */
+body.workspace .dashboard .summary > .summary-gauge {
+  grid-area: gauge; position: relative; height: 9px; border-radius: 99px;
+  background: var(--v6-warm-2); box-shadow: inset 0 1px 2px rgba(91, 61, 39, .10);
+  overflow: hidden; margin-top: 2px;
+}
+body.workspace .dashboard .summary > .summary-gauge > i {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 0%; border-radius: 99px;
+  background: linear-gradient(90deg, #FB923C, #F97316 70%, #EA580C);
+  box-shadow: 0 2px 6px rgba(234, 88, 12, .28);
+  transition: width .45s cubic-bezier(.2, .8, .2, 1);
 }
 
 /* 일일현황 요약 카드 — 라벨·수치·보조 높이와 왼쪽 기준선을 나란히 */
@@ -474,14 +523,26 @@ body.workspace .today-panel .summary > .metric > small {
 body.workspace .today-panel .summary > .metric:first-child { padding: 0 15px 6px; }
 
 @media (max-width: 900px) {
-  body.workspace .dashboard .summary { gap: 9px; }
+  body.workspace .dashboard .summary {
+    gap: 8px; padding: 18px 18px 14px; border-radius: 24px;
+  }
   body.workspace .dashboard .summary > .metric,
   body.workspace .dashboard .summary > .metric:nth-child(n+3) {
-    padding: 12px 14px; border-radius: 14px; gap: 3px;
+    padding: 11px 13px; border-radius: 14px; gap: 3px;
   }
   body.workspace .dashboard .summary > .metric > span { font-size: 11.5px; line-height: 16px; }
-  body.workspace .dashboard .summary > .metric > strong { font-size: 24px; line-height: 30px; }
+  body.workspace .dashboard .summary > .metric > strong { font-size: 20px; line-height: 1.1; }
   body.workspace .dashboard .summary > .metric > small,
   body.workspace .dashboard .summary > .metric > small#doneCount { font-size: 11px; line-height: 15px; }
+  body.workspace .dashboard .summary > .metric:nth-child(1) { padding: 0 0 4px 13px; }
+  body.workspace .dashboard .summary > .metric:nth-child(4) { padding: 0 13px 4px 0; }
+  body.workspace .dashboard .summary > .metric:nth-child(1) > strong,
+  body.workspace .dashboard .summary > .metric:nth-child(4) > strong { font-size: 32px; }
+  body.workspace .dashboard .summary > .summary-gauge { height: 8px; }
   body.workspace .today-panel .summary > .metric:first-child { padding: 0 13px 4px; }
+}
+
+@media (max-width: 380px) {
+  body.workspace .dashboard .summary > .metric:nth-child(1) > strong,
+  body.workspace .dashboard .summary > .metric:nth-child(4) > strong { font-size: 30px; }
 }
