@@ -21,7 +21,9 @@
   /* 실서버 모드 — 보고는 /api/reports 실제 데이터를 그대로 읽고,
      수거월 수동 조정만 이 기기에 저장한다(DB·기존 보고는 건드리지 않는다). */
   var LIVE = !!window.PLUS_LIVE;
-  var LIVE_OV_KEY = NS + '.live.move';   // { 보고id: 'YYYY-MM' }
+  var LIVE_OV_KEY = NS + '.live.move';        // (예전) 초안 키 — 계속 읽는다
+  var LIVE_DRAFT_KEY = NS + '.live.draft';    // 초안 · 미리보기 — 카드의 ←·→ 는 여기에만 저장
+  var LIVE_APPLIED_KEY = NS + '.live.applied'; // 확정 — ‘이대로 설정’을 눌렀을 때만 · 월간현황이 이 값을 읽는다
 
   var OWNERS = (function () {
     var sel = document.getElementById('owner');
@@ -237,7 +239,9 @@
   var wasRollover = false;
   var tailOpen = {};   // 달별 ‘이월 상세 내역’ 펼침 상태
   var undoState = null; // 직전 동작을 되돌리기 위한 스냅숏
+  var undoApplied = null; // ‘이대로 설정’을 되돌리기 위한 직전 확정 상태
   var monthlyDirty = false; // 월간현황에 다시 그려야 할 변경이 있는지
+  var railNeedsCenter = false; // 월 상자 레일을 현재월 기준으로 가운데 맞출 필요가 있는지
 
   function headerOwner() {
     var sel = document.getElementById('owner');
@@ -577,6 +581,33 @@
 
   function railEl() { return $('#mrroMacc .mrro-rail'); }
 
+  /* 기준월(지금 펼친 달)을 레일 가운데에 놓는다 — 처음 열 때 가운데 칸이 늘 이번 달(현재월)
+     레일 끝(첫 달·마지막 달)에서도 가운데에 올 수 있게, 모자란 쪽에만 빈 여백을 둔다. */
+  function centerActiveTab(smooth) {
+    var rail = railEl();
+    if (!rail || !rail.clientWidth) { railNeedsCenter = true; return; }
+    var tabs = $$('.mtab', rail);
+    var tab = rail.querySelector('.mtab.wide') || rail.querySelector('.mtab[aria-selected="true"]') || tabs[0];
+    if (!tab || !tabs.length) { railNeedsCenter = true; return; }
+    var idx = tabs.indexOf(tab);
+    var gap = 5;
+    var aw = tab.getBoundingClientRect().width;
+    var need = Math.max(0, (rail.clientWidth - aw) / 2);
+    var leftW = 0, rightW = 0, i;
+    for (i = 0; i < idx; i++) leftW += tabs[i].getBoundingClientRect().width + gap;
+    for (i = idx + 1; i < tabs.length; i++) rightW += tabs[i].getBoundingClientRect().width + gap;
+    rail.style.paddingLeft = Math.max(0, Math.round(need - leftW)) + 'px';
+    rail.style.paddingRight = Math.max(0, Math.round(need - rightW)) + 'px';
+    var rr = rail.getBoundingClientRect(), tr = tab.getBoundingClientRect();
+    if (!rr.width || !tr.width) { railNeedsCenter = true; return; }
+    railNeedsCenter = false;
+    var max = Math.max(0, rail.scrollWidth - rail.clientWidth);
+    var delta = (tr.left + tr.width / 2) - (rr.left + rr.width / 2);
+    var target = Math.max(0, Math.min(max, Math.round(rail.scrollLeft + delta)));
+    if (smooth && typeof rail.scrollTo === 'function') rail.scrollTo({ left: target, behavior: 'smooth' });
+    else rail.scrollLeft = target;
+  }
+
   function updateRailNav() {
     var macc = $('#mrroMacc');
     if (!macc) return;
@@ -811,12 +842,12 @@
       '<li><span class="n">6</span><span><b>기준월</b> · 1월(기준월)에는 <b>12월 보고분</b>이 기본으로 들어가고 넘치면 2월로 넘어갑니다(1월 보고는 2월 수거). 12월 실적은 건드리지 않습니다</span></li>' +
       '<li><span class="n">7</span><span><b>보고일 고정 · 수거월 이동</b> · 카드의 <b>보고 12/2</b>는 어느 달로 옮겨도 그대로 남고, 옮기는 것은 <b>수거월</b>뿐입니다. 월간현황 집계도 수거월 기준입니다</span></li>' +
       '</ol>' +
-      '<p class="mrro-note">담당자는 위쪽 <b>‘담당자 선택’</b>에서 바꿉니다. 새 보고는 기본 수거월이 넘치면 자동으로 다음 달로 가고, 카드의 <b>←·→</b>나 <b>수정</b>으로 옮긴 뒤에는 그 달에 그대로 둡니다(넘으면 <b>초과</b> 표시만). <b>삭제</b>는 바로 지우고 <b>〔되돌리기〕</b>로 복구합니다 — 하단 검은 바를 아래로 쓸어 내려도 닫힙니다. 보고·거래처 추가는 <b>CRM</b>에서만 합니다. 여기서 옮긴 배정은 <b>월간현황</b>에 바로 반영됩니다.</p>' +
+      '<p class="mrro-note">담당자는 위쪽 <b>‘담당자 선택’</b>에서 바꿉니다. 새 보고는 기본 수거월이 넘치면 자동으로 다음 달로 가고, 카드의 <b>←·→</b>나 <b>수정</b>으로 옮긴 뒤에는 그 달에 그대로 둡니다(넘으면 <b>초과</b> 표시만). <b>삭제</b>는 바로 지우고 <b>〔되돌리기〕</b>로 복구합니다 — 하단 검은 바를 아래로 쓸어 내려도 닫힙니다. 보고·거래처 추가는 <b>CRM</b>에서만 합니다. 여기서 옮긴 배정은 ' + (LIVE ? '<b>이대로 설정</b>을 누르면 <b>월간현황</b>에 반영됩니다.' : '<b>월간현황</b>에 바로 반영됩니다.') + '</p>' +
       '</details></section>' +
       '</aside>' +
       '</div>' +
       (LIVE
-        ? '<p class="mrro-foot"><b>실서버 보고</b>를 그대로 읽습니다 · 카드의 ←·→ 로 옮긴 <b>수거월만</b> 이 기기(<b>mrplus.rollover.v1.live.move</b>)에 저장되고, 실제 보고·12월 이하 실적은 바뀌지 않습니다. 보고를 고치거나 지우면 원본 보고 수정·삭제 화면이 열립니다.</p>'
+        ? '<p class="mrro-foot"><b>실서버 보고</b>를 그대로 읽습니다 · 카드의 ←·→ 로 옮긴 <b>수거월</b>은 이 기기의 <b>초안</b>(<b>mrplus.rollover.v1.live.draft</b>)에만 쌓이고, 위의 <b>이대로 설정</b>을 눌러야 <b>월간현황</b>에 반영됩니다(<b>mrplus.rollover.v1.live.applied</b>). 실제 보고(DB)·12월 이하 실적은 바뀌지 않습니다. 보고를 고치거나 지우면 원본 보고 수정·삭제 화면이 열립니다.</p>'
         : '<p class="mrro-foot">12월 실적은 건드리지 않고 <b>1월 수거분부터</b> 다룹니다 · 여기서 바꾼 내용은 이 기기(<b>mrplus.rollover.v1</b>)에만 저장되고 실제 보고·일정에는 영향이 없습니다. 월간현황 연동은 화면 안에서만 보이는 미리보기입니다.</p>') +
       '</div>';
   }
@@ -828,14 +859,38 @@
     var key = state.activeMonth || BASE_KEY;
     var st = monthStat(key, items, limit);
     var overBy = Math.max(0, st.total - limit);
+    var pending = pendingCount();
+    var appliedAt = LIVE ? liveApplied().at : 0;
+    function clockText(ms) {
+      try {
+        return new Date(ms).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+      } catch (e) { return ''; }
+    }
     box.innerHTML =
       '<div class="mt-head">' +
       '<span class="mt-who"><b>' + esc(owner) + '</b><em>월 ' + man(limit) + '만</em></span>' +
       (overBy
         ? '<span class="mt-over"><b>' + man(limit) + '만 초과</b> +' + man(overBy) + '만</span>'
         : '<span class="mt-hint">' + monthName(key) + ' 수거 ' + man(st.total) + '만</span>') +
+      '<span class="mt-right">' +
+      (LIVE
+        ? '<button class="mt-apply' + (pending ? ' on' : '') + '" type="button" data-mrro-action="apply"' +
+          (pending ? '' : ' disabled aria-disabled="true"') +
+          ' aria-label="' + esc(pending ? '이대로 설정 — 미반영 ' + pending + '건을 월간현황에 반영' : '이대로 설정 — 월간현황에 반영할 조정 없음') + '">' +
+          '이대로 설정' + (pending ? '<em>미반영 ' + pending + '건</em>' : '') + '</button>'
+        : '') +
       '<button class="mt-reset" type="button" data-mrro-action="reset">초기화</button>' +
-      '</div>';
+      '</span>' +
+      '</div>' +
+      (LIVE
+        ? '<p class="mt-state' + (pending ? ' pend' : '') + '">' +
+          (pending
+            ? '카드의 ←·→는 <b>미리보기</b>입니다 · <b>이대로 설정</b>을 누르면 월간현황이 바뀝니다'
+            : (appliedAt
+              ? '<b>월간현황에 반영됨</b> · ' + clockText(appliedAt) + ' 기준 · 실제 보고(DB)는 그대로'
+              : '카드의 ←·→로 옮긴 수거월은 <b>이대로 설정</b>을 눌러야 월간현황에 반영됩니다')) +
+          '</p>'
+        : '');
   }
 
   function paintLog() {
@@ -899,6 +954,8 @@
     if (!host.querySelector('.mrro')) { host.innerHTML = shellHtml(); ensureSheets(); }
     renderBoard();
     initMiniBar();
+    if (activeRollover()) setTimeout(function () { centerActiveTab(); }, 80);
+    else railNeedsCenter = true;
   }
 
   function activateMonth(key) {
@@ -924,10 +981,7 @@
     paintMiniBar(items, limit);
     updateRailNav();
     persist();
-    var active = $('#mrroMacc .mtab.wide');
-    if (active && active.scrollIntoView) {
-      try { active.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) {}
-    }
+    centerActiveTab(true);
     setTimeout(updateRailNav, 380);
   }
 
@@ -1009,15 +1063,58 @@
         (OWNERS.length === 0 || OWNERS.indexOf(String(r.owner || '')) >= 0);
     });
   }
-  function liveOverrides() {
+  /* 저장된 조정 맵 읽기 — { 보고id: 'YYYY-MM' } 형식과 { v, at, map } 형식을 모두 받는다 */
+  function readMap(key) {
     try {
-      var raw = store.get(LIVE_OV_KEY);
-      var map = raw ? JSON.parse(raw) : {};
-      return map && typeof map === 'object' ? map : {};
+      var raw = store.get(key);
+      var v = raw ? JSON.parse(raw) : null;
+      if (v && v.map && typeof v.map === 'object') v = v.map;
+      return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
     } catch (e) { return {}; }
   }
+  /* 초안(미리보기) — 카드의 ←·→ 로 옮긴 수거월은 여기에만 쌓이고 월간현황은 아직 그대로다 */
+  function liveOverrides() {
+    if (!LIVE) return {};
+    var map = readMap(LIVE_DRAFT_KEY);
+    if (!Object.keys(map).length) map = readMap(LIVE_OV_KEY);   // 예전 키에 남은 조정을 이어 받는다
+    return map;
+  }
   function saveLiveOverrides(map) {
-    try { store.set(LIVE_OV_KEY, JSON.stringify(map || {})); } catch (e) {}
+    var body = JSON.stringify(map || {});
+    try { store.set(LIVE_DRAFT_KEY, body); store.set(LIVE_OV_KEY, body); } catch (e) {}
+  }
+  /* 확정 — ‘이대로 설정’을 눌렀을 때만 바뀐다. 월간현황(app.js)은 이 값만 읽는다 */
+  function liveApplied() {
+    var v = readMap(LIVE_APPLIED_KEY);
+    var at = 0;
+    try {
+      var raw = store.get(LIVE_APPLIED_KEY);
+      var parsed = raw ? JSON.parse(raw) : null;
+      at = parsed && parsed.at ? Number(parsed.at) || 0 : 0;
+    } catch (e) { at = 0; }
+    return { map: v, at: at };
+  }
+  function saveLiveApplied(map, at) {
+    try {
+      store.set(LIVE_APPLIED_KEY, JSON.stringify({ v: 1, at: at || Date.now(), map: map || {} }));
+    } catch (e) {}
+  }
+  /* 수거월은 2026-01(기준월) 이후만 다룬다 — 12월 이하 실적은 어떤 경우에도 건드리지 않는다 */
+  function cleanMap(map) {
+    var out = {};
+    Object.keys(map || {}).forEach(function (id) {
+      var k = String(map[id] || '');
+      if (/^\d{4}-\d{2}$/.test(k) && k >= BASE_KEY) out[String(id)] = k;
+    });
+    return out;
+  }
+  /* 초안과 확정이 다른 건수 = 월간현황에 아직 반영되지 않은 조정 */
+  function pendingCount() {
+    if (!LIVE) return 0;
+    var d = cleanMap(liveOverrides()), a = cleanMap(liveApplied().map), n = 0;
+    Object.keys(d).forEach(function (id) { if (a[id] !== d[id]) n += 1; });
+    Object.keys(a).forEach(function (id) { if (!Object.prototype.hasOwnProperty.call(d, id)) n += 1; });
+    return n;
   }
   function liveBaseKey(r) {
     var y = Number(r.collectionYear), m = Number(r.collectionMonth);
@@ -1062,7 +1159,10 @@
     state.seq = state.items.length;
     var keys = monthKeys(state.items);
     var keep = meta && /^\d{4}-\d{2}$/.test(String(meta.activeMonth || '')) ? String(meta.activeMonth) : '';
-    state.activeMonth = keys.indexOf(keep) >= 0 ? keep : (keys.indexOf(currentKey()) >= 0 ? currentKey() : (keys[keys.length - 1] || BASE_KEY));
+    /* 처음 열 때는 언제나 이번 달(현재월)을 펼치고 그 달을 가운데에 놓는다 */
+    var nowKey = currentKey();
+    state.activeMonth = keys.indexOf(nowKey) >= 0 ? nowKey
+      : (keys.indexOf(keep) >= 0 ? keep : (keys[keys.length - 1] || BASE_KEY));
     var owners = {};
     state.items.forEach(function (i) { if (i.owner) owners[i.owner] = true; });
     Object.keys(owners).forEach(function (o) { syncRoll(o); });
@@ -1342,6 +1442,12 @@
   window.MRRO.addReport = addReport;
   window.MRRO.refresh = function () { refreshLive(); };
   window.MRRO.autoColKey = autoColKey;
+  /* 검증·다른 화면에서 읽기 위한 공개 — 초안/확정 맵과 미반영 건수 */
+  window.MRRO.draft = function () { return cleanMap(liveOverrides()); };
+  window.MRRO.applied = function () { return cleanMap(liveApplied().map); };
+  window.MRRO.pending = function () { return pendingCount(); };
+  window.MRRO.apply = function () { applyDraft(); };
+  window.MRRO.centerMonth = function () { centerActiveTab(); };
 
   function seed() {
     if (LIVE) { loadLive(); return; }
@@ -1422,6 +1528,58 @@
     if (!shim || typeof shim.applyRollover !== 'function') return;
     shim.applyRollover(monthlyRows());
     monthlyDirty = true;
+  }
+
+  /* ===================================================================
+     ‘이대로 설정’ — 확정된 이월 배치를 월간현황에 반영한다
+     -------------------------------------------------------------------
+     · 카드의 ←·→ 는 초안(미리보기)에만 쌓이고 월간현황은 그대로다.
+     · 이 버튼을 눌렀을 때만 확정(mrplus.rollover.v1.live.applied)이 바뀌고,
+       app.js 의 월간현황이 그 확정 맵(reportId → 수거월)을 읽어 다시 그린다.
+     · /api/reports 로 나가는 쓰기는 없다 — 실제 보고·12월 이하 실적은 그대로다.
+     =================================================================== */
+  function refreshDashboard() {
+    // 월간현황(app.js)이 확정 맵을 다시 읽고 금액·건수를 새로 계산한다
+    try { window.dispatchEvent(new CustomEvent('mrro:applied')); } catch (e) {}
+    try {
+      if (typeof window.render === 'function') window.render();
+      else if (typeof window.loadData === 'function') window.loadData();
+    } catch (e) {}
+  }
+
+  function applyDraft() {
+    if (!LIVE) { toast('연습 모드에서는 바로 반영됩니다'); return; }
+    var draft = cleanMap(liveOverrides());
+    var current = liveApplied();
+    var n = pendingCount();
+    if (!n) { toast('월간현황에 이미 반영되어 있습니다'); return; }
+    undoState = null;
+    undoApplied = { map: current.map, at: current.at };   // 되돌리기용 직전 확정 상태
+    saveLiveApplied(draft, Date.now());
+    var items = ownerItems();
+    var amount = 0, count = 0;
+    Object.keys(draft).forEach(function (id) {
+      var hit = null;
+      for (var i = 0; i < items.length; i++) if (String(items[i].id) === String(id)) { hit = items[i]; break; }
+      if (!hit) return;
+      count += 1;
+      amount += num(hit.amount);
+    });
+    pushLog({
+      kind: 'apply',
+      html: '<b>이대로 설정</b> ' + n + '건을 월간현황에 반영 · ' + esc(currentOwner()) +
+        (count ? ' · 수거월 옮긴 보고 ' + count + '건 ' + man(amount) + '만' : '') +
+        ' · 실제 보고(DB)는 그대로'
+    });
+    try {
+      store.set(META_KEY, JSON.stringify({
+        v: DATA_V, live: 1, owner: currentOwner(), seq: state.seq, ids: [],
+        log: state.log.slice(0, 10), activeMonth: state.activeMonth || currentKey()
+      }));
+    } catch (e) {}
+    refreshDashboard();
+    render();
+    toastAction('월간현황에 반영했습니다 · ' + n + '건', '실제 보고(DB)는 그대로 · 되돌리기로 반영 전 상태로');
   }
   function flushMonthly() {
     if (LIVE) return;
@@ -1693,10 +1851,13 @@
   function resetAll() {
     if (LIVE) {
       saveLiveOverrides({});
+      undoApplied = { map: liveApplied().map, at: liveApplied().at };
+      saveLiveApplied({}, Date.now());
       state.log = [{ kind: 'seed', at: '기준', html: '이 기기에 저장한 수거월 조정만 지웠습니다 · 실제 보고는 그대로' }];
       loadLive();
       persist();
       pulseId = null;
+      refreshDashboard();
       render();
       closeSheets();
       toast('이 기기의 수거월 조정을 지웠습니다 · 실제 보고는 그대로');
@@ -1840,6 +2001,17 @@
     return t(fromKey) + ' · ' + t(toKey);
   }
   function doUndo() {
+    /* ‘이대로 설정’ 되돌리기 — 확정 맵만 직전 값으로 되돌리고 월간현황을 다시 그린다 */
+    if (undoApplied) {
+      var prev = undoApplied;
+      undoApplied = null;
+      saveLiveApplied(prev.map, prev.at);
+      refreshDashboard();
+      render();
+      hideToast();
+      toast('반영 전으로 되돌렸어요');
+      return;
+    }
     if (!undoState) { toast('되돌릴 동작이 없어요'); return; }
     var snap = undoState;
     undoState = null;
@@ -1880,6 +2052,7 @@
       case 'backdrop': closeSheet(el.closest('.mrro-sheet')); break;
       case 'reset': openSheet('mrroSheetReset'); break;
       case 'reset-confirm': resetAll(); break;
+      case 'apply': applyDraft(); break;
       case 'seed-example': seedExample(); break;
       case 'move': moveItem(el.getAttribute('data-id'), Number(el.getAttribute('data-dir'))); break;
       case 'tail-more': {
@@ -1945,7 +2118,7 @@
       if (on) {
         render();
         initMiniBar();
-        setTimeout(function () { syncBar(); updateRailNav(); }, 80);
+        setTimeout(function () { syncBar(); updateRailNav(); centerActiveTab(); }, 100);
       } else {
         setMiniBar(false);
         clearMovePair();

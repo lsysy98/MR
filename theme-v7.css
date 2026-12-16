@@ -189,34 +189,31 @@ body.workspace .plus-cal-filter .plus-seg {
   transition: background .12s, border-color .12s;
 }
 
-/* ---------- 달력 칸: 팀 일일보고 완료 / 연차 ---------- */
+/* ---------- 달력 칸: 연차 · 공휴일 ---------- */
+/* 연차 배지는 날짜 숫자 아래에 붙인다 — 좁은 칸에서 숫자를 가리지 않게 */
 .plus-cal-cell .plus-cal-marks {
-  position: absolute; top: 4px; right: 5px;
-  display: grid; gap: 2px; justify-items: end; pointer-events: none;
+  display: flex; justify-content: flex-start; gap: 3px;
+  margin: 1px 0 0; pointer-events: none; min-width: 0;
 }
 .plus-cal-cell .plus-cal-marks b {
-  font-size: 8.5px; font-weight: 900; line-height: 1; letter-spacing: -.02em;
-  padding: 3px 5px; border-radius: 5px; color: #fff; white-space: nowrap;
+  font-size: 8.5px; font-weight: 900; line-height: 1.15; letter-spacing: -.02em;
+  padding: 2px 5px; border-radius: 5px; color: #fff; white-space: nowrap;
 }
-.plus-cal-cell .plus-cal-marks b.done { background: #059669; box-shadow: 0 4px 10px -6px rgba(5, 150, 105, .95); }
-.plus-cal-cell .plus-cal-marks b.leave { background: #7C3AED; box-shadow: 0 4px 10px -6px rgba(124, 58, 237, .95); }
-.plus-cal-cell.is-done {
-  background: linear-gradient(165deg, #DBFAE9 0%, #F5FEF9 78%);
-  border-color: #34D399;
-  box-shadow: inset 0 0 0 1.5px #6EE7B7, 0 10px 22px -22px rgba(5, 150, 105, .85);
-}
-.plus-cal-cell.is-done .plus-cal-num { color: #047857; }
+.plus-cal-cell .plus-cal-marks b.leave { background: #7C3AED; box-shadow: 0 4px 10px -6px rgba(124, 58, 237, .95); pointer-events: auto; cursor: pointer; }
 .plus-cal-cell.is-leave {
   background: linear-gradient(165deg, #EFE9FF 0%, #FAF7FF 78%);
   border-color: #A78BFA;
   box-shadow: inset 0 0 0 1.5px #C4B5FD, 0 10px 22px -22px rgba(109, 40, 217, .85);
 }
 .plus-cal-cell.is-leave .plus-cal-num { color: #6D28D9; }
-.plus-cal-cell.is-done.is-leave {
-  background: linear-gradient(150deg, #DBFAE9 0%, #EFE9FF 100%);
-  border-color: #34D399;
+/* 공휴일 — 빨간 날짜 + 이름(일요일과 같은 색) */
+.plus-cal-holi {
+  display: block; margin: -1px 0 0; padding: 0 1px; min-width: 0;
+  font-size: 8.5px; font-weight: 900; line-height: 1.25; letter-spacing: -.03em;
+  color: #DC2626; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.plus-cal-cell.is-today.is-done,
+.plus-cal-cell.is-holiday { background: linear-gradient(165deg, #FFF6F5 0%, #FFFDFC 78%); }
+.plus-cal-cell.is-holiday .plus-cal-num { color: #DC2626; }
 .plus-cal-cell.is-today.is-leave { border-color: #EA580C; box-shadow: inset 0 0 0 1.5px rgba(234, 88, 12, .55), 0 12px 24px -22px rgba(194, 65, 12, .8); }
 /* 일일현황 7인 도트도 같은 색으로 — 완료 초록, 연차 보라 */
 body.workspace .v5-dots > i.st-done { background: #10B981; box-shadow: 0 0 0 2px #A7F3D0; }
@@ -328,6 +325,19 @@ body.workspace .plus-cal-tools a.btn { text-decoration: none; }
   padding: 22px 14px; border: 1px dashed rgba(24, 24, 27, .12); border-radius: 16px;
   background: #FCFBF9; color: #6F6A64; font-size: 13px; text-align: center;
 }
+/* 날짜 상세 맨 위의 연차 줄 — 누가, 몇 일부터 몇 일까지 */
+.plus-day-leave {
+  display: grid; gap: 6px; margin: 0 0 10px; padding: 9px 11px;
+  border: 1px solid rgba(124, 58, 237, .22); border-radius: 14px;
+  background: linear-gradient(160deg, #F7F3FF, #FCFAFF);
+}
+.plus-leave-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.plus-leave-name { font-size: 13px; font-weight: 900; color: #4C1D95; }
+.plus-leave-range { font-size: 12px; font-weight: 800; color: #5B21B6; font-variant-numeric: tabular-nums; }
+.plus-leave-start {
+  font-size: 9.5px; font-weight: 900; color: #fff; background: #7C3AED;
+  border-radius: 5px; padding: 1px 5px;
+}
 .plus-day-foot {
   display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
   margin-top: 14px; padding-top: 12px; border-top: 1px dashed rgba(24, 24, 27, .1);
@@ -401,4 +411,5 @@ body.workspace .plus-cal-tools a.btn { text-decoration: none; }
 .plus-cal-legend .lg i { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
 .plus-cal-legend .lg.done i { background: #DBFAE9; border: 1.5px solid #34D399; }
 .plus-cal-legend .lg.leave i { background: #EFE9FF; border: 1.5px solid #A78BFA; }
+.plus-cal-legend .lg.holiday i { background: #FFF1F0; border: 1.5px solid #FCA5A5; }
 .plus-cal-legend .lg.plain { color: #98938C; font-weight: 700; }

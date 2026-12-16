@@ -748,10 +748,18 @@
     }
   }
 
+  /* 아이콘 — 심볼은 이 문서가 아니라 assets/workspace-icons.svg 에 있다.
+     예전에는 <use href="#menu"> 로 걸어 두어 실서버에서 빈 네모만 보였다(경로를 맞춘다). */
+  var ICON_SPRITE = 'assets/workspace-icons.svg';
+  function iconHref(name) {
+    var inline = document.getElementById(name);
+    if (inline && inline.tagName && inline.tagName.toLowerCase() === 'symbol') return '#' + name;
+    return ICON_SPRITE + '#' + name;
+  }
   function hydrateIcons(root) {
     (root || document).querySelectorAll('i[data-icon]').forEach(function (el) {
       var name = el.dataset.icon;
-      el.outerHTML = '<svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#' + name + '"></use></svg>';
+      el.outerHTML = '<svg class="ui-icon" aria-hidden="true" focusable="false"><use href="' + iconHref(name) + '"></use></svg>';
     });
   }
 
@@ -821,6 +829,7 @@
         '<span class="plus-day-eyebrow">' + esc(date.slice(0, 4) + '년 ' + Number(date.slice(5, 7)) + '월') + '</span>' +
         '<h3 id="plusDayTitle">' + Number(date.slice(8, 10)) + '일 (' + dowOf(date) + ') ' + dayTagHTML(date) + '</h3>' +
       '</div><button type="button" class="plus-x" id="plusDayClose" aria-label="닫기">✕</button></div>' +
+      leaveBlockHTML(date) +
       '<div class="plus-day-list">' + list + '</div>' +
       '<div class="plus-day-foot"><button type="button" class="btn primary" id="plusDayAdd"><i data-icon="plus" aria-hidden="true"></i>이 날 일정 추가</button>' +
       '<span class="helper">추가·수정한 일정은 이 브라우저에 저장됩니다.</span></div></div>';
@@ -836,6 +845,38 @@
     });
     ov.addEventListener('click', function (e) { if (e.target === ov) closeDay(); });
   }
+
+  /* ---- 연차 상세: '연차' 배지를 눌렀을 때 — 누가, 몇 일부터 몇 일까지 ---- */
+  function openLeaveDay(date) {
+    var ov = document.getElementById('plusDayOverlay');
+    if (!ov) return;
+    loadDayStatus();
+    dayOpen = date;
+    var list = leaveOwnersOn(date);
+    var rows = list.length ? list.map(function (sp) {
+      return '<div class="plus-day-item cat-leave"><div class="plus-day-main">' +
+        '<div class="plus-day-title"><em>' + esc(sp.owner) + '</em>연차 ' + sp.days + '일</div>' +
+        '<div class="plus-day-meta"><span class="plus-leave-range">' + esc(rangeText(sp, true, false)) + '</span>' +
+        (sp.start === date ? '<span class="plus-tag gray">연차 시작일</span>' : '') +
+        (sp.end === date ? '<span class="plus-tag gray">연차 마지막 날</span>' : '') +
+        '</div></div></div>';
+    }).join('') : '<div class="plus-day-empty">이 날은 연차 기록이 없습니다.</div>';
+    ov.innerHTML = '<div class="plus-day-box" role="dialog" aria-modal="true" aria-labelledby="plusLeaveTitle">' +
+      '<div class="plus-day-head"><div>' +
+        '<span class="plus-day-eyebrow">연차 · ' + esc(date.slice(0, 4) + '년 ' + Number(date.slice(5, 7)) + '월') + '</span>' +
+        '<h3 id="plusLeaveTitle">' + Number(date.slice(8, 10)) + '일 (' + dowOf(date) + ') 연차 ' +
+          (list.length ? list.length + '명' : '') + '</h3>' +
+      '</div><button type="button" class="plus-x" id="plusLeaveClose" aria-label="닫기">✕</button></div>' +
+      '<div class="plus-day-list">' + rows + '</div>' +
+      '<div class="plus-day-foot"><button type="button" class="btn" id="plusLeaveDayOpen">이 날 일정 보기</button>' +
+      '<span class="helper">연차는 일일보고 화면의 연차 저장에서 담당자·기간으로 등록합니다.</span></div></div>';
+    ov.classList.add('active');
+    hydrateIcons(ov);
+    ov.querySelector('#plusLeaveClose').addEventListener('click', closeDay);
+    ov.querySelector('#plusLeaveDayOpen').addEventListener('click', function () { openDay(date); });
+    ov.addEventListener('click', function (e) { if (e.target === ov) closeDay(); });
+  }
+  window.PLUS_OPEN_LEAVE_DAY = openLeaveDay;
 
   /* ---- 일정 추가·수정: 같은 폼 하나 ---- */
   function openForm(id, presetDate) {
@@ -905,10 +946,49 @@
     if (schedFilter === 'alert') return s.notify !== false;
     return catsFor(s) === schedFilter;
   }
-  /* ---- 달력 칸 표시: 그 날 팀 일일보고 완료 / 연차 ----
-     완료(done)·연차(leave) 기록을 한 번 받아 날짜별로 모아 두고, 칸 자체 색으로 보여 준다.
-     전원이 완료(연차는 완료로 쳐서) 면 그 날은 ‘완료한 날’이다. */
-  var dayStatusCache = { map: {}, done: false, loading: false };
+  /* ---- 법정 공휴일 (2026~2027, 대체공휴일 포함) ----
+     출처: 우주항공청 「2026년 월력요항」(2025-06-30) · 「2027년 월력요항」(2026-06-29) +
+     노동절·제헌절 관공서 공휴일 지정(2026-04, 2026년부터 적용). 정부가 임시공휴일을
+     따로 지정하면 그 날은 여기 없다 — 필요하면 이 표에 한 줄 더하면 된다. */
+  var KR_HOLIDAYS = {
+    '2026-01-01': '신정',
+    '2026-02-16': '설 연휴', '2026-02-17': '설날', '2026-02-18': '설 연휴',
+    '2026-03-01': '삼일절', '2026-03-02': '대체공휴일(삼일절)',
+    '2026-05-01': '노동절', '2026-05-05': '어린이날',
+    '2026-05-24': '부처님오신날', '2026-05-25': '대체공휴일(부처님오신날)',
+    '2026-06-03': '전국동시지방선거', '2026-06-06': '현충일', '2026-07-17': '제헌절',
+    '2026-08-15': '광복절', '2026-08-17': '대체공휴일(광복절)',
+    '2026-09-24': '추석 연휴', '2026-09-25': '추석', '2026-09-26': '추석 연휴',
+    '2026-10-03': '개천절', '2026-10-05': '대체공휴일(개천절)', '2026-10-09': '한글날',
+    '2026-12-25': '성탄절',
+    '2027-01-01': '신정',
+    '2027-02-06': '설 연휴', '2027-02-07': '설날', '2027-02-08': '설 연휴', '2027-02-09': '대체공휴일(설날)',
+    '2027-03-01': '삼일절',
+    '2027-05-01': '노동절', '2027-05-03': '대체공휴일(노동절)', '2027-05-05': '어린이날',
+    '2027-05-13': '부처님오신날', '2027-06-06': '현충일',
+    '2027-07-17': '제헌절', '2027-07-19': '대체공휴일(제헌절)',
+    '2027-08-15': '광복절', '2027-08-16': '대체공휴일(광복절)',
+    '2027-09-14': '추석 연휴', '2027-09-15': '추석', '2027-09-16': '추석 연휴',
+    '2027-10-03': '개천절', '2027-10-04': '대체공휴일(개천절)',
+    '2027-10-09': '한글날', '2027-10-11': '대체공휴일(한글날)',
+    '2027-12-25': '성탄절', '2027-12-27': '대체공휴일(성탄절)'
+  };
+  function holidayOf(date) { return KR_HOLIDAYS[date] || ''; }
+  /* 칸에 들어가는 짧은 이름 — 좁은 칸에서도 이름이 보이게 */
+  function holidayShort(name) {
+    if (!name) return '';
+    return String(name)
+      .replace('대체공휴일(', '대체 ')
+      .replace(')', '')
+      .replace('전국동시지방선거', '지방선거')
+      .replace('부처님오신날', '부처님오신날');
+  }
+  function md(date) { return Number(String(date).slice(5, 7)) + '/' + Number(String(date).slice(8, 10)); }
+
+  /* ---- 달력 칸 표시: 연차 ----
+     연차 기록은 하루씩 들어오므로, 이어진 날을 붙여 '몇 일 ~ 몇 일' 기간으로 만든다.
+     (완료 표시는 넣지 않는다 — 캘린더에는 연차와 공휴일만 보여 준다) */
+  var dayStatusCache = { map: {}, done: false, loading: false, stamp: 0 };
   function calOwnerNames() {
     return (window.ownerNames && window.ownerNames.length ? window.ownerNames : OWNERS).slice();
   }
@@ -932,6 +1012,7 @@
         });
       });
       dayStatusCache.map = map;
+      dayStatusCache.stamp = Date.now();
       dayStatusCache.done = true;
       dayStatusCache.loading = false;
       renderSchedule();
@@ -940,25 +1021,70 @@
   function dayStatusOf(date) {
     var names = calOwnerNames();
     var rec = dayStatusCache.map[date];
-    var doneN = 0, leaveN = 0;
-    if (rec) {
-      names.forEach(function (n) {
-        if (rec.done[n]) doneN++;
-        else if (rec.leave[n]) leaveN++;
-      });
-    }
-    var resolved = doneN + leaveN;
-    return {
-      doneN: doneN, leaveN: leaveN, total: names.length,
-      allDone: names.length > 0 && resolved >= names.length,
-      leave: leaveN > 0
-    };
+    var leaveN = 0;
+    if (rec) names.forEach(function (n) { if (rec.leave[n]) leaveN++; });
+    return { leaveN: leaveN, total: names.length, leave: leaveN > 0 };
   }
-  function dayMarkHTML(st) {
-    var marks = '';
-    if (st.allDone) marks += '<b class="done">완료</b>';
-    if (st.leave) marks += '<b class="leave">연차</b>';
-    return marks ? '<span class="plus-cal-marks">' + marks + '</span>' : '';
+  /* 연차 기록(날짜별) → 담당자별 연속 기간 */
+  var leaveSpanCache = { stamp: -1, byOwner: null };
+  function leaveSpansByOwner() {
+    if (leaveSpanCache.stamp === dayStatusCache.stamp && leaveSpanCache.byOwner) return leaveSpanCache.byOwner;
+    var map = dayStatusCache.map || {};
+    var byOwner = {};
+    Object.keys(map).forEach(function (date) {
+      Object.keys((map[date] || {}).leave || {}).forEach(function (owner) {
+        (byOwner[owner] = byOwner[owner] || []).push(date);
+      });
+    });
+    Object.keys(byOwner).forEach(function (owner) {
+      var days = byOwner[owner].slice().sort();
+      var spans = [], cur = null;
+      days.forEach(function (d) {
+        if (cur && dayDiff(cur.end, d) === 1) { cur.end = d; cur.days += 1; return; }
+        cur = { owner: owner, start: d, end: d, days: 1 };
+        spans.push(cur);
+      });
+      byOwner[owner] = spans;
+    });
+    leaveSpanCache = { stamp: dayStatusCache.stamp, byOwner: byOwner };
+    return byOwner;
+  }
+  function leaveOwnersOn(date) {
+    var byOwner = leaveSpansByOwner(), out = [];
+    Object.keys(byOwner).forEach(function (owner) {
+      byOwner[owner].forEach(function (sp) { if (date >= sp.start && date <= sp.end) out.push(sp); });
+    });
+    return out.sort(function (a, b) {
+      if (a.start !== b.start) return a.start < b.start ? -1 : 1;
+      return a.owner < b.owner ? -1 : a.owner > b.owner ? 1 : 0;
+    });
+  }
+  function rangeText(sp, withDow, withDays) {
+    var head = md(sp.start) + (withDow ? '(' + dowOf(sp.start) + ')' : '');
+    var tail = sp.start === sp.end ? '' : ' ~ ' + md(sp.end) + (withDow ? '(' + dowOf(sp.end) + ')' : '');
+    return head + tail + (withDays ? ' · ' + sp.days + '일' : '');
+  }
+  /* 연차 배지 — 누르면 그날 연차인 사람과 연차 기간이 열린다(칸을 눌러도 상세에 함께 뜬다) */
+  function dayMarkHTML(date, st) {
+    if (!st.leave) return '';
+    var list = leaveOwnersOn(date);
+    var tip = list.length
+      ? list.map(function (sp) { return sp.owner + ' ' + rangeText(sp, false, true); }).join(' · ')
+      : '연차 ' + st.leaveN + '명';
+    return '<span class="plus-cal-marks"><b class="leave" data-leave="' + date + '" title="' + esc(tip) + '">연차' +
+      (st.leaveN > 1 ? ' ' + st.leaveN : '') + '</b></span>';
+  }
+  /* 날짜 상세에 붙는 연차 줄 — 누가, 몇 일부터 몇 일까지 */
+  function leaveBlockHTML(date) {
+    var list = leaveOwnersOn(date);
+    if (!list.length) return '';
+    return '<div class="plus-day-leave">' + list.map(function (sp) {
+      return '<div class="plus-leave-row">' +
+        '<span class="plus-leave-name">' + esc(sp.owner) + '</span>' +
+        '<span class="plus-leave-range">' + esc(rangeText(sp, true, true)) + '</span>' +
+        (sp.start === date ? '<span class="plus-leave-start">연차 시작</span>' : '') +
+        '</div>';
+    }).join('') + '</div>';
   }
 
   function calChipHTML(s) {
@@ -995,12 +1121,16 @@
         var chips = items.slice(0, 2).map(calChipHTML).join('');
         var more = items.length > 2 ? '<span class="plus-cal-more">+' + (items.length - 2) + '</span>' : '';
         var st = dayStatusOf(date);
-        var stCls = (st.allDone ? ' is-done' : '') + (st.leave ? ' is-leave' : '');
-        var stWord = st.allDone ? ' · 팀 보고 완료' : (st.leave ? ' · 연차 ' + st.leaveN + '명' : '');
+        var holi = holidayOf(date);
+        var stCls = (st.leave ? ' is-leave' : '') + (holi ? ' is-holiday' : '');
+        var leaveNames = st.leave ? leaveOwnersOn(date).map(function (sp) { return sp.owner; }).join(', ') : '';
+        var stWord = st.leave ? ' · 연차 ' + (leaveNames || st.leaveN + '명') : '';
+        var holiWord = holi ? ' · ' + holi : '';
         cells += '<button type="button" class="plus-cal-cell' + wk + (date === TODAY ? ' is-today' : '') + stCls + '" data-day="' + date + '"' +
-          ' aria-label="' + esc(dateLabel(date) + ' 일정 ' + items.length + '건' + stWord) + '">' +
+          ' aria-label="' + esc(dateLabel(date) + holiWord + ' 일정 ' + items.length + '건' + stWord) + '">' +
           '<span class="plus-cal-num">' + dayNum + '</span>' +
-          dayMarkHTML(st) +
+          (holi ? '<span class="plus-cal-holi" title="' + esc(holi) + '">' + esc(holidayShort(holi)) + '</span>' : '') +
+          dayMarkHTML(date, st) +
           (chips ? '<span class="plus-cal-chips">' + chips + more + '</span>' : '') +
           '</button>';
       }
@@ -1036,13 +1166,14 @@
       '<button class="btn" type="button" id="plusDemoD1">D-1 알림 미리보기</button>' +
       '<button class="btn" type="button" id="plusDemoDday">D-Day 알림 미리보기</button>' +
       '<a class="btn" href="https://mr-crm-hq8c.vercel.app/plan"><i data-icon="briefcase-business" aria-hidden="true"></i>CRM 방문 플랜</a>' +
+      '<a class="btn" href="https://mr-team-erp.vercel.app/ops/calendar" target="_blank" rel="noopener"><i data-icon="calendar-days" aria-hidden="true"></i>협업·운영 캘린더</a>' +
       '<span class="helper">날짜 칸을 누르면 그 날 일정과 캘린더 추가·수정·삭제가 열립니다. D-1·당일 일정은 사이트를 열면 팝업으로도 뜹니다.</span>' +
     '</div>';
 
     var legend = '<div class="plus-cal-legend">' +
-      '<span class="lg done"><i></i>팀 보고 완료</span>' +
-      '<span class="lg leave"><i></i>연차</span>' +
-      '<span class="lg plain">색이 칠해진 날은 그 날 보고가 마감된 날입니다</span></div>';
+      '<span class="lg leave"><i></i>연차 · 누르면 연차자·기간</span>' +
+      '<span class="lg holiday"><i></i>공휴일</span>' +
+      '<span class="lg plain">날짜를 누르면 그 날 일정이 열립니다</span></div>';
     host.innerHTML = '<div class="plus-calcard">' + top + stats + filter +
       '<div class="plus-cal-dow"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div>' +
       '<div class="plus-cal-body">' + cells + '</div>' + legend + tools + '</div>';
@@ -1065,7 +1196,11 @@
       b.addEventListener('click', function () { schedFilter = b.dataset.calcat; renderSchedule(); });
     });
     host.querySelectorAll('[data-day]').forEach(function (b) {
-      b.addEventListener('click', function () { openDay(b.dataset.day); });
+      b.addEventListener('click', function (e) {
+        var badge = e.target && e.target.closest ? e.target.closest('[data-leave]') : null;
+        if (badge && b.contains(badge)) { openLeaveDay(b.dataset.day); return; }
+        openDay(b.dataset.day);
+      });
     });
     host.querySelector('#plusDemoD1').addEventListener('click', function () { openAlert('d1'); });
     host.querySelector('#plusDemoDday').addEventListener('click', function () { openAlert('dday'); });

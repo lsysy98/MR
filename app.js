@@ -495,11 +495,52 @@ function yearOf(x) {
 function monthOf(x) {
   return x.date ? Number(String(x.date).slice(5, 7)) : currentMonth;
 }
-function collectionYearOf(item) {
+/* ---------- 이월관리 ‘이대로 설정’ 확정 맵 (이 기기에만 저장) ----------
+   이월관리(rollover.js)에서 ‘이대로 설정’을 누르면 reportId → 수거월(YYYY-MM) 맵이
+   localStorage(mrplus.rollover.v1.live.applied)에 남는다. 월간현황은 보고를 그릴 때
+   이 맵이 있으면 그 보고의 수거월만 바꿔서 본다(집계·목록 모두).
+   window.reports 배열 자체는 절대 고치지 않는다 — 수정·삭제 PUT/DELETE 에
+   엉뚱한 collectionYear/Month 가 실려 나가지 않게 하기 위해서다. */
+var mrroAppliedRaw = '';
+var mrroAppliedMap = null;
+function mrroAppliedOverrides() {
+  var raw = '';
+  try { raw = window.localStorage.getItem('mrplus.rollover.v1.live.applied') || ''; } catch (e) { raw = ''; }
+  if (!raw) { mrroAppliedRaw = ''; mrroAppliedMap = {}; return mrroAppliedMap; }
+  if (raw === mrroAppliedRaw && mrroAppliedMap) return mrroAppliedMap;
+  var map = {};
+  try {
+    var data = JSON.parse(raw);
+    var body = data && data.map && typeof data.map === "object" ? data.map : data;
+    if (body && typeof body === "object" && !Array.isArray(body)) {
+      Object.keys(body).forEach(function(id) {
+        var key = String(body[id] || "");
+        if (/^\d{4}-\d{2}$/.test(key) && key >= "2026-01") map[String(id)] = key;
+      });
+    }
+  } catch (e) { map = {}; }
+  mrroAppliedRaw = raw;
+  mrroAppliedMap = map;
+  return map;
+}
+function appliedCollectionKey(item) {
+  if (!item || item.id == null) return "";
+  return mrroAppliedOverrides()[String(item.id)] || "";
+}
+/* DB(실제 보고)에 저장된 값 그대로 — 수정 화면은 이 값을 쓴다(저장이 확정 맵을 덮어쓰지 않게) */
+function rawCollectionYearOf(item) {
   return Number(item.collectionYear || yearOf(item));
 }
-function collectionMonthOf(item) {
+function rawCollectionMonthOf(item) {
   return Number(item.collectionMonth || monthOf(item));
+}
+function collectionYearOf(item) {
+  var key = appliedCollectionKey(item);
+  return key ? Number(key.slice(0, 4)) : rawCollectionYearOf(item);
+}
+function collectionMonthOf(item) {
+  var key = appliedCollectionKey(item);
+  return key ? Number(key.slice(5, 7)) : rawCollectionMonthOf(item);
 }
 function collectionText(item) {
   return collectionYearOf(item) + "년 " + collectionMonthOf(item) + "월";
@@ -5194,8 +5235,8 @@ function startEdit(item) {
   renderProductOptions();
   amountInput.value = String(Number(item.amount || 0) / 10000);
   selectedType = item.type;
-  collectionYear = collectionYearOf(item);
-  collectionMonth = collectionMonthOf(item);
+  collectionYear = rawCollectionYearOf(item);
+  collectionMonth = rawCollectionMonthOf(item);
   syncCollectionButtons();
   updateTypeButtons();
   updateAmountPreview();
@@ -5859,6 +5900,20 @@ if (clientMatchReviewBtn) clientMatchReviewBtn.addEventListener("click", async f
 });
 loadData().catch(function(error) {
   status("연결 실패: " + error.message, "error");
+});
+
+/* 이월관리에서 ‘이대로 설정’을 눌러 확정 맵이 바뀌면 월간현황을 다시 그린다.
+   (다른 탭·다른 화면에서 바뀌어도 새로고침 없이 따라간다) */
+window.addEventListener("mrro:applied", function() {
+  mrroAppliedRaw = "";
+  mrroAppliedMap = null;
+  try { render(); } catch (error) {}
+});
+window.addEventListener("storage", function(event) {
+  if (!event || event.key !== "mrplus.rollover.v1.live.applied") return;
+  mrroAppliedRaw = "";
+  mrroAppliedMap = null;
+  try { render(); } catch (error) {}
 });
 
 

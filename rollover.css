@@ -60,6 +60,30 @@ body.workspace .mrro .mt-reset {
   border: 1px solid var(--m-line); background: #fff; color: var(--m-ink2);
   font-size: 11px; font-weight: 800; cursor: pointer;
 }
+/* ‘이대로 설정’ — 미반영 건이 있을 때만 뜨는 주황 확정 버튼 + 초기화 */
+.mt-right { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; flex: none; }
+body.workspace .mrro .mt-right .mt-reset { margin-left: 0; }
+body.workspace .mrro .mt-apply {
+  flex: none; min-height: 26px; padding: 0 10px; border-radius: 999px;
+  border: 1px solid var(--m-peach-line); background: var(--m-accent-soft); color: var(--m-accent-ink);
+  font-size: 11px; font-weight: 900; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+}
+body.workspace .mrro .mt-apply em {
+  font-style: normal; font-size: 10px; font-weight: 900;
+  background: #fff; border-radius: 999px; padding: 0 5px; color: var(--m-accent-ink);
+}
+body.workspace .mrro .mt-apply[disabled] {
+  cursor: default; border-color: var(--m-line); background: #fff; color: var(--m-ink3); opacity: .7;
+}
+body.workspace .mrro .mt-apply.on:not([disabled]):hover { background: #FFE7D2; }
+.mt-state { margin: -2px 0 0; font-size: 10.5px; font-weight: 700; line-height: 1.45; color: var(--m-ink3); }
+.mt-state.pend { color: var(--m-accent-ink); }
+.mt-state b { font-weight: 900; }
+@media (max-width: 460px) {
+  .mt-head { flex-wrap: wrap; row-gap: 5px; }
+  .mt-hint { flex: 1 1 100%; order: 3; }
+}
 /* 한도 초과 경고 — 막지 않고 이렇게만 알린다 */
 .mt-over {
   display: inline-flex; align-items: center; gap: 4px; flex: none;
