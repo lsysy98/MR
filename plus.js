@@ -685,20 +685,20 @@
     if (!overlay) return;
     var scheds = loadSchedules().filter(function (s) { return s.notify !== false; });
     var todayItems = [], tomorrowItems = [];
-    function nearest() {
-      return scheds.filter(function (s) { return s.date >= TODAY; })[0] || scheds[scheds.length - 1];
-    }
+    var tomorrow = addDays(TODAY, 1);
     if (mode === 'dday') {
-      var a = nearest();
-      if (a) todayItems = [Object.assign({}, a, { date: TODAY })];
+      todayItems = scheds.filter(function (s) { return s.date === TODAY; });
     } else if (mode === 'd1') {
-      var b = nearest();
-      if (b) tomorrowItems = [Object.assign({}, b, { date: addDays(TODAY, 1) })];
+      tomorrowItems = scheds.filter(function (s) { return s.date === tomorrow; });
     } else {
       todayItems = scheds.filter(function (s) { return s.date === TODAY; });
-      tomorrowItems = scheds.filter(function (s) { return s.date === addDays(TODAY, 1); });
+      tomorrowItems = scheds.filter(function (s) { return s.date === tomorrow; });
+      /* 사이트를 열 때 저절로 뜼는 팝업 — 띄울 일정이 없으면 조용히 넘어간다 */
+      if (!todayItems.length && !tomorrowItems.length) return;
     }
-    if (!todayItems.length && !tomorrowItems.length) return;
+    /* 미리보기 버튼(D-1·D-Day)은 눌렀을 때 반드시 뭔가 떠야 한다 —
+       그 날 일정이 없으면 ‘일정 없음’ 안내 팝업을 띄운다(2026-12-17). */
+    if (!todayItems.length && !tomorrowItems.length) { openAlertEmpty(overlay, mode); return; }
     var hero = tomorrowItems[0] || todayItems[0];
     var isTomorrow = tomorrowItems.length > 0;
     var dayWord = isTomorrow ? '내일' : '오늘';
@@ -730,6 +730,32 @@
     overlay.querySelector('#plusAlertGo').addEventListener('click', function () {
       overlay.classList.remove('active');
       goSchedule();
+    });
+    overlay.addEventListener('click', function (e) { if (e.target === overlay) overlay.classList.remove('active'); });
+  }
+  /* D-1·D-Day 알림 미리보기를 눌렀는데 그 날 일정이 없을 때 — 버튼이 무반응이면 안 되므로
+     ‘일정 없음’ 안내 팝업을 띄우고, 바로 그 날 일정을 추가할 수 있게 한다(2026-12-17). */
+  function openAlertEmpty(overlay, mode) {
+    var when = mode === 'd1' ? addDays(TODAY, 1) : TODAY;
+    var word = mode === 'd1' ? '내일' : '오늘';
+    var tag = mode === 'd1' ? 'D-1 · 내일' : 'D-DAY · 오늘';
+    overlay.innerHTML = '<div class="plus-alert-box" role="dialog" aria-modal="true" aria-labelledby="plusAlertTitle">' +
+      '<div class="plus-alert-top"><div class="plus-alert-eyebrow"><i data-icon="bell" aria-hidden="true"></i>' + tag + ' ' + mdw(when) + ' 일정</div>' +
+      '<h3 id="plusAlertTitle">' + word + ' 예정된 일정이 없습니다</h3>' +
+      '<div class="plus-alert-sub">' + word + ' 알림으로 띄울 일정이 아직 없어요. 일정을 넣으면 하루 전·당일에 이렇게 알려 드립니다.</div></div>' +
+      '<div class="plus-alert-actions"><button type="button" class="btn" id="plusAlertAdd">' + word + ' 일정 추가</button>' +
+      '<button type="button" class="btn" id="plusAlertGo">캘린더 보기</button>' +
+      '<button type="button" class="btn primary" id="plusAlertClose">확인</button></div></div>';
+    overlay.classList.add('active');
+    hydrateIcons(overlay);
+    overlay.querySelector('#plusAlertClose').addEventListener('click', function () { overlay.classList.remove('active'); });
+    overlay.querySelector('#plusAlertGo').addEventListener('click', function () {
+      overlay.classList.remove('active');
+      goSchedule();
+    });
+    overlay.querySelector('#plusAlertAdd').addEventListener('click', function () {
+      overlay.classList.remove('active');
+      openForm(null, when);
     });
     overlay.addEventListener('click', function (e) { if (e.target === overlay) overlay.classList.remove('active'); });
   }
@@ -1071,8 +1097,9 @@
     var tip = list.length
       ? list.map(function (sp) { return sp.owner + ' ' + rangeText(sp, false, true); }).join(' · ')
       : '연차 ' + st.leaveN + '명';
-    return '<span class="plus-cal-marks"><b class="leave" data-leave="' + date + '" title="' + esc(tip) + '">연차' +
-      (st.leaveN > 1 ? ' ' + st.leaveN : '') + '</b></span>';
+    /* 공휴일 이름(KDX·성탄절)과 같은 작은 라벨 — '연차 1명'처럼 명수를 늘 적는다 */
+    return '<span class="plus-cal-marks"><b class="leave" data-leave="' + date + '" title="' + esc(tip) + '">연차 ' +
+      st.leaveN + '명</b></span>';
   }
   /* 날짜 상세에 붙는 연차 줄 — 누가, 몇 일부터 몇 일까지 */
   function leaveBlockHTML(date) {
@@ -1166,7 +1193,7 @@
       '<button class="btn" type="button" id="plusDemoD1">D-1 알림 미리보기</button>' +
       '<button class="btn" type="button" id="plusDemoDday">D-Day 알림 미리보기</button>' +
       '<a class="btn" href="https://mr-crm-hq8c.vercel.app/plan"><i data-icon="briefcase-business" aria-hidden="true"></i>CRM 방문 플랜</a>' +
-      '<a class="btn" href="https://mr-team-erp.vercel.app/ops/calendar" target="_blank" rel="noopener"><i data-icon="calendar-days" aria-hidden="true"></i>협업·운영 캘린더</a>' +
+      '<a class="btn" href="https://mr-team-erp.vercel.app/ops/calendar" target="_blank" rel="noopener"><i data-icon="calendar-days" aria-hidden="true"></i>MR 팀 포털</a>' +
       '<span class="helper">날짜 칸을 누르면 그 날 일정과 캘린더 추가·수정·삭제가 열립니다. D-1·당일 일정은 사이트를 열면 팝업으로도 뜹니다.</span>' +
     '</div>';
 

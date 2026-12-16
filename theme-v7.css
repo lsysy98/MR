@@ -190,22 +190,20 @@ body.workspace .plus-cal-filter .plus-seg {
 }
 
 /* ---------- 달력 칸: 연차 · 공휴일 ---------- */
-/* 연차 배지는 날짜 숫자 아래에 붙인다 — 좁은 칸에서 숫자를 가리지 않게 */
+/* 연차는 날짜 숫자 아래에 공휴일 이름(KDX·성탄절)과 같은 크기의 한 줄 라벨로만 적는다.
+   칸 전체를 보라색으로 강조하거나 진한 보라 알약 버튼을 두지 않는다(2026-12-17 사용자 요청:
+   "연차 이렇게 거창하게 띄우지 말고 그냥 연차 1명 이렇게 작게").
+   라벨을 누르면 연차자·연차 기간 팝업은 그대로 열린다. */
 .plus-cal-cell .plus-cal-marks {
   display: flex; justify-content: flex-start; gap: 3px;
-  margin: 1px 0 0; pointer-events: none; min-width: 0;
+  margin: -1px 0 0; pointer-events: none; min-width: 0;
 }
 .plus-cal-cell .plus-cal-marks b {
-  font-size: 8.5px; font-weight: 900; line-height: 1.15; letter-spacing: -.02em;
-  padding: 2px 5px; border-radius: 5px; color: #fff; white-space: nowrap;
+  font-size: 8.5px; font-weight: 900; line-height: 1.25; letter-spacing: -.03em;
+  padding: 0 1px; border-radius: 0; color: #6D28D9; background: none; box-shadow: none;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
 }
-.plus-cal-cell .plus-cal-marks b.leave { background: #7C3AED; box-shadow: 0 4px 10px -6px rgba(124, 58, 237, .95); pointer-events: auto; cursor: pointer; }
-.plus-cal-cell.is-leave {
-  background: linear-gradient(165deg, #EFE9FF 0%, #FAF7FF 78%);
-  border-color: #A78BFA;
-  box-shadow: inset 0 0 0 1.5px #C4B5FD, 0 10px 22px -22px rgba(109, 40, 217, .85);
-}
-.plus-cal-cell.is-leave .plus-cal-num { color: #6D28D9; }
+.plus-cal-cell .plus-cal-marks b.leave { pointer-events: auto; cursor: pointer; }
 /* 공휴일 — 빨간 날짜 + 이름(일요일과 같은 색) */
 .plus-cal-holi {
   display: block; margin: -1px 0 0; padding: 0 1px; min-width: 0;
@@ -214,7 +212,6 @@ body.workspace .plus-cal-filter .plus-seg {
 }
 .plus-cal-cell.is-holiday { background: linear-gradient(165deg, #FFF6F5 0%, #FFFDFC 78%); }
 .plus-cal-cell.is-holiday .plus-cal-num { color: #DC2626; }
-.plus-cal-cell.is-today.is-leave { border-color: #EA580C; box-shadow: inset 0 0 0 1.5px rgba(234, 88, 12, .55), 0 12px 24px -22px rgba(194, 65, 12, .8); }
 /* 일일현황 7인 도트도 같은 색으로 — 완료 초록, 연차 보라 */
 body.workspace .v5-dots > i.st-done { background: #10B981; box-shadow: 0 0 0 2px #A7F3D0; }
 body.workspace .v5-dots > i.st-leave { background: #8B5CF6; box-shadow: 0 0 0 2px #DDD6FE; }
@@ -410,7 +407,7 @@ body.workspace .plus-cal-tools a.btn { text-decoration: none; }
 .plus-cal-legend .lg { display: inline-flex; align-items: center; gap: 5px; }
 .plus-cal-legend .lg i { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
 .plus-cal-legend .lg.done i { background: #DBFAE9; border: 1.5px solid #34D399; }
-.plus-cal-legend .lg.leave i { background: #EFE9FF; border: 1.5px solid #A78BFA; }
+.plus-cal-legend .lg.leave i { background: #F7F3FF; border: 1.5px solid #DDD6FE; }
 .plus-cal-legend .lg.holiday i { background: #FFF1F0; border: 1.5px solid #FCA5A5; }
 .plus-cal-legend .lg.plain { color: #98938C; font-weight: 700; }
 

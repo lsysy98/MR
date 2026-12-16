@@ -243,6 +243,7 @@
   var tailOpen = {};   // 달별 ‘이월 상세 내역’ 펼침 상태
   var undoState = null; // 직전 동작을 되돌리기 위한 스냅숏
   var undoApplied = null; // ‘이대로 설정’을 되돌리기 위한 직전 확정 상태
+  var railScrollKeep = null; // 다시 그리기 직전 레일의 scrollLeft — 7월(맨 왼쪽)로 튀지 않게 복원한다
   var monthlyDirty = false; // 월간현황에 다시 그려야 할 변경이 있는지
   var railNeedsCenter = false; // 월 상자 레일을 현재월 기준으로 가운데 맞출 필요가 있는지
 
@@ -589,7 +590,12 @@
   function railEl() { return $('#mrroMacc .mrro-rail'); }
 
   /* 기준월(지금 펼친 달)을 레일 가운데에 놓는다 — 처음 열 때 가운데 칸이 늘 이번 달(현재월)
-     레일 끝(첫 달·마지막 달)에서도 가운데에 올 수 있게, 모자란 쪽에만 빈 여백을 둔다. */
+     레일 끝(첫 달·마지막 달)에서도 가운데에 올 수 있게, 모자란 쪽에만 빈 여백을 둔다.
+
+     2026-12-17: 탭을 누르면 카드·탭을 다시 그리므로 새 레일은 scrollLeft 0(맨 왼쪽 = 7월)에서 시작한다.
+     그래서 ① 다시 그리기 직전 자리(railScrollKeep)로 ‘즉시’ 복원하고(애니메이션 없이)
+          ② 다음 프레임에서 그 자리에서 목표 중앙으로만 부드럽게 옮긴다.
+     → 12월에서 1월을 눌러도 7월로 튀었다 돌아오지 않고 오른쪽으로 살짝만 움직인다. */
   function centerActiveTab(smooth) {
     var rail = railEl();
     if (!rail || !rail.clientWidth) { railNeedsCenter = true; return; }
@@ -605,14 +611,21 @@
     for (i = idx + 1; i < tabs.length; i++) rightW += tabs[i].getBoundingClientRect().width + gap;
     rail.style.paddingLeft = Math.max(0, Math.round(need - leftW)) + 'px';
     rail.style.paddingRight = Math.max(0, Math.round(need - rightW)) + 'px';
+    /* ① 직전 자리로 즉시 복원 — 여기서 0(맨 왼쪽)에 남아 있으면 7월부터 스르륵 움직인다 */
+    if (railScrollKeep != null) { try { rail.scrollLeft = railScrollKeep; } catch (e) {} }
     var rr = rail.getBoundingClientRect(), tr = tab.getBoundingClientRect();
     if (!rr.width || !tr.width) { railNeedsCenter = true; return; }
     railNeedsCenter = false;
     var max = Math.max(0, rail.scrollWidth - rail.clientWidth);
     var delta = (tr.left + tr.width / 2) - (rr.left + rr.width / 2);
     var target = Math.max(0, Math.min(max, Math.round(rail.scrollLeft + delta)));
-    if (smooth && typeof rail.scrollTo === 'function') rail.scrollTo({ left: target, behavior: 'smooth' });
-    else rail.scrollLeft = target;
+    railScrollKeep = target;
+    if (smooth && typeof rail.scrollTo === 'function') {
+      /* ② 복원이 화면에 반영된 다음 프레임에서 그 자리 → 목표 중앙으로만 */
+      requestAnimationFrame(function () { rail.scrollTo({ left: target, behavior: 'smooth' }); });
+    } else {
+      rail.scrollLeft = target;
+    }
   }
 
   function updateRailNav() {
@@ -636,6 +649,10 @@
   function wireRail() {
     var rail = railEl();
     if (!rail) return;
+    /* 월 상자 레일은 위치 복원을 ‘즉시’ 해야 한다. CSS 의 scroll-behavior:smooth 를 그대로 두면
+       scrollLeft 대입만으로도 애니메이션이 걸려, 다시 그린 직후 맨 왼쪽(7월)에서 목표 달까지
+       스르륵 이동하는 것처럼 보인다(2026-12-17). 부드러운 이동은 scrollTo({behavior:'smooth'})로만. */
+    rail.style.scrollBehavior = 'auto';
     if (!rail.getAttribute('data-wired')) {
       rail.setAttribute('data-wired', '1');
       rail.addEventListener('scroll', updateRailNav, { passive: true });
@@ -942,14 +959,15 @@
     paintTools(owner, items, limit);
     var rail = railEl();
     var keep = rail ? rail.scrollLeft : 0;
+    railScrollKeep = rail ? keep : null;
     var macc = $('#mrroMacc');
     if (macc) {
       macc.classList.toggle('scrollable', keys.length >= 4);
       macc.setAttribute('aria-label', keys.map(function (k) { return num(k.slice(5, 7)); }).join('·') + '월 한눈에 보기');
       macc.innerHTML = accordionHtml(keys, items, limit, state.activeMonth || BASE_KEY);
     }
-    if (railEl()) { try { railEl().scrollLeft = keep; } catch (e) {} }
     wireRail();
+    if (railEl()) { try { railEl().scrollLeft = keep; } catch (e) {} }
     renderDetail(owner, items, limit);
     $$('.rule-lim', $('#plusRollover')).forEach(function (el) { el.textContent = man(limit) + '만'; });
     var rs = $('#mrroRuleSeed'), rf = $('#mrroRuleFill');
@@ -988,9 +1006,10 @@
     // 넓은 탭·좁은 탭의 내용이 서로 다르므로, 달을 바꿀 때 탭을 다시 그린다(내용이 빈 채로 남지 않게)
     var macc = $('#mrroMacc');
     var keep = railEl() ? railEl().scrollLeft : 0;
+    railScrollKeep = railEl() ? keep : null;
     if (macc) macc.innerHTML = accordionHtml(keys, items, limit, key);
-    if (railEl()) { try { railEl().scrollLeft = keep; } catch (e) {} }
     wireRail();
+    if (railEl()) { try { railEl().scrollLeft = keep; } catch (e) {} }
     renderDetail(owner, items, limit);
     paintTools(owner, items, limit);
     paintMiniBar(items, limit);
