@@ -762,26 +762,49 @@
     var tomorrow = scheds.filter(function (s) { return s.date === addDays(TODAY, 1) && s.notify !== false; });
     return { today: today, tomorrow: tomorrow };
   }
+  /* 본문 위 '다가오는 일정' 한 줄 띠 — 오늘(D-Day)·내일(D-1) 알림 일정이 있을 때만 보인다.
+     없는 날은 띠 자체가 숨는다(2026-12-17 확정: 평소 1번안 · 전날 3번안).
+     같은 내용을 plusAlertBar 가 따로 띄우지 않는다 — 띠 하나로 통합했다. */
   function renderAlertBar() {
     var bar = document.getElementById('plusAlertBar');
     if (!bar) return;
     var it = alertItems();
-    var parts = [];
-    if (it.today.length) parts.push('오늘 ' + it.today.length + '건');
-    if (it.tomorrow.length) parts.push('내일 ' + it.tomorrow.length + '건');
-    if (!parts.length) { bar.classList.remove('active'); bar.innerHTML = ''; return; }
     var first = it.today[0] || it.tomorrow[0];
-    var prefix = it.today.length
-      ? '오늘 ' + mdw(TODAY) + ' (D-Day)'
-      : '내일 ' + mdw(addDays(TODAY, 1)) + ' (D-1)';
+    if (!first) {
+      bar.classList.remove('active');
+      bar.innerHTML = '';
+      bar.removeAttribute('data-day');
+      bar.__day = '';
+      return;
+    }
+    var count = it.today.length + it.tomorrow.length;
+    var when = (first.date === TODAY ? '오늘' : '내일') + ' ' + timeText(first);
+    bar.__day = first.date;
+    bar.setAttribute('data-day', first.date);
+    bar.setAttribute('aria-label', '다가오는 일정 — ' + when + ' ' + (first.title || '') + (count > 1 ? ' 외 ' + (count - 1) + '건' : '') + '. 캘린더에서 보기');
+    bar.title = '눌러서 그 날 일정 보기 — ' + (first.title || '');
     bar.classList.add('active');
-    bar.innerHTML = '<span class="plus-alert-bar-main"><i data-icon="bell" aria-hidden="true"></i><b>' + prefix + ' 일정</b> ' +
-      esc(timeText(first) + ' ' + first.title) + (parts.length ? ' <span class="plus-tag accent">' + parts.join(' · ') + '</span>' : '') + '</span>' +
-      '<button type="button" class="btn" id="plusAlertBarOpen">자세히</button>' +
-      '<button type="button" class="btn" id="plusAlertBarClose" aria-label="알림 닫기">닫기</button>';
+    bar.innerHTML =
+      '<span class="plus-strip-ico"><i data-icon="calendar-days" aria-hidden="true"></i></span>' +
+      '<span class="plus-strip-when">' + esc(when) + '</span>' +
+      '<span class="plus-strip-title">' + esc(first.title || '일정') + '</span>' +
+      (count > 1 ? '<span class="plus-strip-more">외 ' + (count - 1) + '건</span>' : '') +
+      '<i class="plus-strip-arrow" data-icon="chevron-right" aria-hidden="true"></i>';
     hydrateIcons(bar);
-    bar.querySelector('#plusAlertBarOpen').addEventListener('click', function () { openAlert('auto'); });
-    bar.querySelector('#plusAlertBarClose').addEventListener('click', function () { bar.classList.remove('active'); });
+  }
+  /* 띠를 누르면 그 날짜 상세 팝업이 열린다(없으면 캘린더 화면으로). */
+  function bindAlertStrip() {
+    var bar = document.getElementById('plusAlertBar');
+    if (!bar || bar.__stripBound) return;
+    bar.__stripBound = true;
+    bar.addEventListener('click', function () {
+      if (!bar.classList.contains('active')) return;
+      var day = bar.__day || bar.getAttribute('data-day') || '';
+      if (window.closeAdminMenu) window.closeAdminMenu();
+      if (window.setActiveView) window.setActiveView('schedule', true);
+      renderSchedule();
+      if (day) openDay(day);
+    });
   }
   function openAlert(mode) {
     var overlay = document.getElementById('plusAlertOverlay');
@@ -1917,6 +1940,17 @@
         renderAlertBar();
       });
     }
+    /* 상단 헤더의 '📅 캘린더' 버튼 — ≡ 메뉴의 캘린더와 같은 화면을 연다(항상 보이는 1번안) */
+    var headerCalBtn = document.getElementById('headerCalendarBtn');
+    if (headerCalBtn) {
+      headerCalBtn.addEventListener('click', function () {
+        if (window.closeAdminMenu) window.closeAdminMenu();
+        if (window.setActiveView) window.setActiveView('schedule', true);
+        renderSchedule();
+        renderAlertBar();
+      });
+    }
+    bindAlertStrip();
     var newReportBtn = document.getElementById('menuNewReportBtn');
     if (newReportBtn) {
       newReportBtn.addEventListener('click', function () {
