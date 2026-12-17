@@ -648,6 +648,9 @@
     { id: "erp-2c91ca6e", date: "2026-11-25", time: "14:00", title: "부사장님 회의", cat: "회의", memo: "정기 회의 — 매월 둘째·넷째 수요일. 변동 시 해당 일정만 수정. · 참석 실장, 각 팀장", notify: false, readonly: true, source: "MR 팀 포털" },
     { id: "erp-94a94504", date: "2026-12-09", time: "14:00", title: "부사장님 회의", cat: "회의", memo: "정기 회의 — 매월 둘째·넷째 수요일. 변동 시 해당 일정만 수정. · 참석 실장, 각 팀장", notify: false, readonly: true, source: "MR 팀 포털" },
     { id: "erp-3631aa12", date: "2026-12-11", time: "14:00", title: "MR실 워크샵 및 송년회", cat: "회의", memo: "■ 진행 순서 / 1. PM 내년도 사업계획 공유 및 집체교육 / 2. 담당자별 실적 보고 및 내년도 계획 발표 (1인 5분 내외) / 3. 송년회 만찬 (장소 추후 공지) / 4. 만찬 후 해산 / 전원 참석 부탁드립니다. · 장소 본사 (회의실 추후 공지) · 참석 MR팀 전체", notify: false, readonly: true, source: "MR 팀 포털" },
+    /* 2026-12-18 견본품 최종 마감 — 포털에 없는 건이라 2026-12-17에 직접 코드로 넣었다.
+       10시 마감인데 09:00 칸에 세워 두고, 그날 챙길 샘플을 메모에 적었다(읽기 전용). */
+    { id: "plus-2026-12-18-sample", date: "2026-12-18", time: "09:00", title: "12월 견본품 최종 신청 마감 (10시까지)", cat: "견본·판촉", memo: "G-ERP 12월 견본품 최종 신청 마감 (오전 10시까지) · 더라인: 록소리펜 등 진통제 샘플 / 한기림: 다음 달 각티슈 / 한다엠: 다음 방문 정사각형 각티슈 / 닥터준: 누적 처방량·판촉물 품목 전달", notify: false, readonly: true, source: "MR 일일보고" },
     { id: "erp-2c98ba33", date: "2026-12-23", time: "14:00", title: "부사장님 회의", cat: "회의", memo: "정기 회의 — 매월 둘째·넷째 수요일. 변동 시 해당 일정만 수정. · 참석 실장, 각 팀장", notify: false, readonly: true, source: "MR 팀 포털" },
     { id: "erp-94e2fcec", date: "2027-01-13", time: "14:00", title: "부사장님 회의", cat: "회의", memo: "정기 회의 — 매월 둘째·넷째 수요일. 변동 시 해당 일정만 수정. · 참석 실장, 각 팀장", notify: false, readonly: true, source: "MR 팀 포털" },
     { id: "erp-a527a7a1", date: "2027-01-27", time: "14:00", title: "부사장님 회의", cat: "회의", memo: "정기 회의 — 매월 둘째·넷째 수요일. 변동 시 해당 일정만 수정. · 참석 실장, 각 팀장", notify: false, readonly: true, source: "MR 팀 포털" },
@@ -739,7 +742,7 @@
     var details = [];
     if (catsFor(item)) details.push('[' + catsFor(item) + ']');
     if (item.memo) details.push(item.memo);
-    details.push('MR 일일보고 PLUS 일정');
+    details.push('MR 일일보고 일정');
     return 'https://calendar.google.com/calendar/render?action=TEMPLATE' +
       '&text=' + encodeURIComponent(item.title || '') +
       '&dates=' + dates +
