@@ -873,12 +873,12 @@
       '<li><span class="n">6</span><span><b>기준월</b> · 1월(기준월)에는 <b>12월 보고분</b>이 기본으로 들어가고 넘치면 2월로 넘어갑니다(1월 보고는 2월 수거). 12월 실적은 건드리지 않습니다</span></li>' +
       '<li><span class="n">7</span><span><b>보고일 고정 · 수거월 이동</b> · 카드의 <b>보고 12/2</b>는 어느 달로 옮겨도 그대로 남고, 옮기는 것은 <b>수거월</b>뿐입니다. 월간현황 집계도 수거월 기준입니다</span></li>' +
       '</ol>' +
-      '<p class="mrro-note">담당자는 위쪽 <b>‘담당자 선택’</b>에서 바꿉니다. 새 보고는 기본 수거월이 넘치면 자동으로 다음 달로 가고, 카드의 <b>←·→</b>나 <b>수정</b>으로 옮긴 뒤에는 그 달에 그대로 둡니다(넘으면 <b>초과</b> 표시만). <b>삭제</b>는 바로 지우고 <b>〔되돌리기〕</b>로 복구합니다 — 하단 검은 바를 아래로 쓸어 내려도 닫힙니다. 보고·거래처 추가는 <b>CRM</b>에서만 합니다. 여기서 옮긴 배정은 ' + (LIVE ? '<b>이대로 설정</b>을 누르면 <b>월간현황</b>에 반영됩니다.' : '<b>월간현황</b>에 바로 반영됩니다.') + '</p>' +
+      '<p class="mrro-note">담당자는 위쪽 <b>‘담당자 선택’</b>에서 바꿉니다. 새 보고는 기본 수거월이 넘치면 자동으로 다음 달로 가고, 카드의 <b>←·→</b>나 <b>수정</b>으로 옮긴 뒤에는 그 달에 그대로 둡니다(넘으면 <b>초과</b> 표시만). <b>삭제</b>는 바로 지우고 <b>〔되돌리기〕</b>로 복구합니다 — 하단 검은 바를 아래로 쓸어 내려도 닫힙니다. 보고·거래처 추가는 <b>CRM</b>에서만 합니다. 여기서 옮긴 배정은 ' + (LIVE ? '카드를 옮기면 화면 아래 <b>주황 바</b>가 뜨고, <b>이대로 적용</b>을 누르면 <b>월간현황</b>에 반영됩니다.' : '<b>월간현황</b>에 바로 반영됩니다.') + '</p>' +
       '</details></section>' +
       '</aside>' +
       '</div>' +
       (LIVE
-        ? '<p class="mrro-foot"><b>실서버 보고</b>를 그대로 읽습니다 · 카드의 ←·→ 로 옮긴 <b>수거월</b>은 이 기기의 <b>초안</b>(<b>mrplus.rollover.v1.live.draft</b>)에만 쌓이고, 위의 <b>이대로 설정</b>을 눌러야 <b>월간현황</b>에 반영됩니다(<b>mrplus.rollover.v1.live.applied</b>). 실제 보고(DB)·12월 이하 실적은 바뀌지 않습니다. 보고를 고치거나 지우면 원본 보고 수정·삭제 화면이 열립니다.</p>'
+        ? '<p class="mrro-foot"><b>실서버 보고</b>를 그대로 읽습니다 · 카드의 ←·→ 로 옮긴 <b>수거월</b>은 이 기기의 <b>초안</b>(<b>mrplus.rollover.v1.live.draft</b>)에만 쌓이고, 화면 아래 <b>주황 바</b>의 <b>이대로 적용</b>을 눌러야 <b>월간현황</b>에 반영됩니다(<b>mrplus.rollover.v1.live.applied</b>). <b>초기화</b>는 이번에 옮긴 것만 취소하고 이미 적용한 값은 건드리지 않습니다. 실제 보고(DB)·12월 이하 실적은 바뀌지 않습니다. 보고를 고치거나 지우면 원본 보고 수정·삭제 화면이 열립니다.</p>'
         : '<p class="mrro-foot">12월 실적은 건드리지 않고 <b>1월 수거분부터</b> 다룹니다 · 여기서 바꾼 내용은 이 기기(<b>mrplus.rollover.v1</b>)에만 저장되고 실제 보고·일정에는 영향이 없습니다. 월간현황 연동은 화면 안에서만 보이는 미리보기입니다.</p>') +
       '</div>';
   }
@@ -904,25 +904,41 @@
       (overBy
         ? '<span class="mt-over"><b>' + man(limit) + '만 초과</b> +' + man(overBy) + '만</span>'
         : '<span class="mt-hint">' + monthName(key) + ' 수거 ' + man(st.total) + '만' + (limited ? '' : ' · 한도 미적용') + '</span>') +
-      '<span class="mt-right">' +
-      (LIVE
-        ? '<button class="mt-apply' + (pending ? ' on' : '') + '" type="button" data-mrro-action="apply"' +
-          (pending ? '' : ' disabled aria-disabled="true"') +
-          ' aria-label="' + esc(pending ? '이대로 설정 — 미반영 ' + pending + '건을 월간현황에 반영' : '이대로 설정 — 월간현황에 반영할 조정 없음') + '">' +
-          '이대로 설정' + (pending ? '<em>미반영 ' + pending + '건</em>' : '') + '</button>'
-        : '') +
-      '<button class="mt-reset" type="button" data-mrro-action="reset">초기화</button>' +
-      '</span>' +
+      /* 연습 모드에만 남는 헤더 초기화 — 실서버는 하단 주황 바의 [초기화] 로 일원화 */
+      (LIVE ? '' : '<button class="mt-reset" type="button" data-mrro-action="reset">초기화</button>') +
       '</div>' +
       (LIVE
         ? '<p class="mt-state' + (pending ? ' pend' : '') + '">' +
           (pending
-            ? '카드의 ←·→는 <b>미리보기</b>입니다 · <b>이대로 설정</b>을 누르면 월간현황이 바뀝니다'
+            ? '카드의 ←·→는 <b>미리보기</b>입니다 · 화면 아래 주황 바에서 <b>이대로 적용</b>'
             : (appliedAt
               ? '<b>월간현황에 반영됨</b> · ' + clockText(appliedAt) + ' 기준 · 실제 보고(DB)는 그대로'
-              : '카드의 ←·→로 옮긴 수거월은 <b>이대로 설정</b>을 눌러야 월간현황에 반영됩니다')) +
+              : '카드의 ←·→로 옮긴 수거월은 <b>이대로 적용</b>을 눌러야 월간현황에 반영됩니다')) +
           '</p>'
         : '');
+  }
+
+  /* ===================================================================
+     하단 주황 적용 바 — 미반영 변경(pending)이 있을 때만 뜬다
+     -------------------------------------------------------------------
+     · 평소(미반영 0건)에는 display:none — 화면에 아무 흔적도 없다.
+     · 카드를 ←·→ 로 하나라도 옮기는 순간 미반영 N건 · 초기화 · 이대로 적용.
+     · 초기화는 이번에 옮긴 초안만 취소하고, 이미 적용해 둔 확정 값은 그대로 둔다.
+     =================================================================== */
+  function paintApplyBar() {
+    var bar = document.getElementById('mrroApplyBar');
+    if (!bar) return;
+    var n = pendingCount();
+    var on = LIVE && n > 0;
+    bar.classList.toggle('on', on);
+    document.body.classList.toggle('mrro-bar-on', on);
+    if (!on) { bar.innerHTML = ''; bar.removeAttribute('data-n'); return; }
+    if (bar.getAttribute('data-n') === String(n)) return;   // 같은 내용이면 다시 그리지 않는다(누르는 중 포커스 유지)
+    bar.setAttribute('data-n', String(n));
+    bar.innerHTML =
+      '<span class="mrro-bar-count">미반영 <b>' + n + '건</b></span>' +
+      '<button class="mrro-bar-reset" type="button" data-mrro-action="reset-draft">초기화</button>' +
+      '<button class="mrro-bar-apply" type="button" data-mrro-action="apply">이대로 적용</button>';
   }
 
   function paintLog() {
@@ -957,6 +973,7 @@
       state.activeMonth = (state.activeMonth && last && state.activeMonth > last) ? last : BASE_KEY;
     }
     paintTools(owner, items, limit);
+    paintApplyBar();
     var rail = railEl();
     var keep = rail ? rail.scrollLeft : 0;
     railScrollKeep = rail ? keep : null;
@@ -1601,7 +1618,7 @@
     });
     pushLog({
       kind: 'apply',
-      html: '<b>이대로 설정</b> ' + n + '건을 월간현황에 반영 · ' + esc(currentOwner()) +
+      html: '<b>이대로 적용</b> ' + n + '건을 월간현황에 반영 · ' + esc(currentOwner()) +
         (count ? ' · 수거월 옮긴 보고 ' + count + '건 ' + man(amount) + '만' : '') +
         ' · 실제 보고(DB)는 그대로'
     });
@@ -1643,6 +1660,8 @@
       '<footer class="mrro-sheet-foot"><button class="btn" type="button" data-mrro-action="close">취소</button>' +
       '<button class="btn primary" type="button" data-mrro-action="reset-confirm">초기화</button></footer>' +
       '</div></div>' +
+      /* 하단 주황 적용 바 — 미반영 변경이 있을 때만 뜬다 (body 바로 아래 고정) */
+      '<div class="mrro-applybar" id="mrroApplyBar" role="status" aria-live="polite" aria-label="미반영 조정 적용 바"></div>' +
             '<div class="mrro-toast" id="mrroToast" role="status" aria-live="polite"></div>';
     document.body.insertAdjacentHTML('beforeend', html);
     wireToastDrag();
@@ -1882,19 +1901,35 @@
     }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   }
 
+  /* ===================================================================
+     초기화 — 이번에 옮긴 초안만 취소한다 (2026-12-17 확정)
+     -------------------------------------------------------------------
+     · 예전에는 초기화가 확정 맵(LIVE_APPLIED_KEY)까지 지워서 이미 적용해 둔
+       값까지 날렸다. 이제는 그러지 않는다.
+     · 초안(draft)만 직전 확정(applied) 상태로 되돌리므로 pending = 0 이 되고,
+       하단 주황 바가 사라지며 월간현황도 직전 적용 상태 그대로 남는다.
+     =================================================================== */
+  function resetDraft() {
+    if (!LIVE) { openSheet('mrroSheetReset'); return; }
+    var n = pendingCount();
+    if (!n) { toast('되돌릴 변경이 없습니다'); paintApplyBar(); return; }
+    var applied = cleanMap(liveApplied().map);
+    saveLiveOverrides(applied);        // 초안만 확정 상태로 — LIVE_APPLIED_KEY 는 그대로
+    refreshLive();                     // 카드를 확정 상태로 다시 읽는다(보고 있는 월 유지)
+    pushLog({
+      kind: 'reset',
+      html: '<b>초기화</b> — 이번에 옮긴 <b>' + n + '건</b>만 취소 · 직전 <b>이대로 적용</b> 상태 그대로'
+    });
+    persist();
+    render();
+    toast('이번에 옮긴 ' + n + '건만 취소 · 월간현황은 직전 적용 상태 그대로');
+  }
+
   function resetAll() {
     if (LIVE) {
-      saveLiveOverrides({});
-      undoApplied = { map: liveApplied().map, at: liveApplied().at };
-      saveLiveApplied({}, Date.now());
-      state.log = [{ kind: 'seed', at: '기준', html: '이 기기에 저장한 수거월 조정만 지웠습니다 · 실제 보고는 그대로' }];
-      loadLive();
-      persist();
-      pulseId = null;
-      refreshDashboard();
-      render();
+      // 예전 동작(확정 맵까지 삭제)은 되살리지 않는다 — 초안만 되돌린다
       closeSheets();
-      toast('이 기기의 수거월 조정을 지웠습니다 · 실제 보고는 그대로');
+      resetDraft();
       return;
     }
     store.clearAll();
@@ -2085,6 +2120,7 @@
       case 'close': closeSheet(el.closest('.mrro-sheet')); break;
       case 'backdrop': closeSheet(el.closest('.mrro-sheet')); break;
       case 'reset': openSheet('mrroSheetReset'); break;
+      case 'reset-draft': resetDraft(); break;
       case 'reset-confirm': resetAll(); break;
       case 'apply': applyDraft(); break;
       case 'seed-example': seedExample(); break;
@@ -2156,6 +2192,7 @@
       } else {
         setMiniBar(false);
         clearMovePair();
+        document.body.classList.remove('mrro-bar-on');   // 다른 화면에서는 하단 바 자리를 비우지 않는다
         setTimeout(flushMonthly, 30);   // 월간현황으로 나가면 이월 배정을 바로 반영
       }
     }).observe(document.body, { attributes: true, attributeFilter: ['class'] });

@@ -274,7 +274,26 @@ body.workspace .today-panel .owner-card.report-leave .owner-avatar {
   background: #EFEBE5; color: #6F6A64; box-shadow: inset 0 0 0 1.5px rgba(24, 24, 27, .08);
 }
 body.workspace .today-panel .owner-card.report-leave .owner-avatar::after { content: "휴"; font-size: 12px; }
-body.workspace .today-panel .owner-card.report-done > .owner-button { background: #FAFCFB; }
+/* 2026-12-17 확정 — 담당자 박스 색으로 보고 상태를 한눈에 구분한다
+   완료 = 은은한 연초록(박스 배경·테두리까지), 미완료 = 순백 + 은은한 테두리,
+   연차 = 차분한 연회색. 흰색과 거의 같던 예전 완료 배경(#FAFCFB)은 없앴다. */
+body.workspace .today-panel .owner-card { background: #FFFFFF; border-color: rgba(24, 24, 27, .10); }
+body.workspace .today-panel .owner-card > .owner-button { background: #FFFFFF; }
+body.workspace .today-panel .owner-card > .owner-button:hover { background: #FFFCF9; }
+body.workspace .today-panel .owner-card.report-done {
+  background: #ECFDF5; border-color: rgba(16, 185, 129, .28);
+  box-shadow: 0 1px 2px rgba(6, 95, 70, .05);
+}
+body.workspace .today-panel .owner-card.report-done > .owner-button { background: #ECFDF5; }
+body.workspace .today-panel .owner-card.report-done > .owner-button:hover,
+body.workspace .today-panel .owner-card.report-done > .owner-button.active { background: #E2F9EE; }
+body.workspace .today-panel .owner-card.report-leave {
+  background: #F4F4F5; border-color: rgba(24, 24, 27, .08);
+  box-shadow: 0 1px 2px rgba(24, 24, 27, .03);
+}
+body.workspace .today-panel .owner-card.report-leave > .owner-button { background: #F4F4F5; }
+body.workspace .today-panel .owner-card.report-leave > .owner-button:hover,
+body.workspace .today-panel .owner-card.report-leave > .owner-button.active { background: #EFEFF1; }
 body.workspace .today-panel .owner-name { font-size: 16px; font-weight: 800; letter-spacing: -.02em; color: var(--v6-ink); }
 body.workspace .today-panel .daily-status { font-size: 11.5px; font-weight: 800; }
 body.workspace .today-panel .team-line { grid-template-columns: 44px 44px 116px; gap: 8px; }
