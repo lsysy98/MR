@@ -592,6 +592,103 @@
     writeJSON(SCHED_INDEX, ids);
     try { localStorage.setItem(SCHED_SEED_VER, SEED_VER); } catch (e) { }
   }
+  /* ---- MR 팀 포털 협업·운영 캘린더 복사 일정 ----
+     https://mr-team-erp.vercel.app/ops/calendar 의 /api/calendar(월별) 응답을 2026-12-17에
+     전 기간(2025-01~2028-12) 훑어 받은 전체 일정이다. 어느 기기·브라우저에서 열어도
+     똑같이 보이도록 localStorage가 아니라 코드에 정식 일정으로 넣는다(읽기 전용).
+     · 카테고리: 전체 팀회의·수도권팀 회의·중남부팀 회의·부사장 회의 → 회의, 교육 → 교육,
+       마감/보고·기타 → 기타. 시간은 포털의 '오전/오후 hh:mm'을 24시간제로 바꿨다.
+     · 메모: 포털 상세(본문·장소·참석)를 ' · '로 이어 붙였다. 작성자 진욱 성.
+     · 날짜가 겹치는 전시회 참석(가멕스 2026-09-19·20)은 실서버 전시회 일정과 중복이면
+       아래 mergePortalSchedules가 포털 쪽을 걸러 낸다. 연차(휴가) 일정은 포털에 없다. */
+  var PORTAL_SCHEDULES = [
+    { id: "erp-5d15976c", date: "2026-02-22", time: "", title: "송진영 주임 생일", cat: "기타", memo: "참석 MR팀 전체", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-72188c76", date: "2026-03-07", time: "", title: "김태웅 주임 생일", cat: "기타", memo: "참석 MR팀 전체", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-e92d1900", date: "2026-04-07", time: "", title: "이현욱 주임 생일", cat: "기타", memo: "참석 MR팀 전체", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-f78731c4", date: "2026-05-09", time: "", title: "이승엽 주임 생일", cat: "기타", memo: "참석 MR팀 전체", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-07429e2b", date: "2026-07-02", time: "11:00", title: "예산 물품 신청 기간", cat: "기타", memo: "참석 MR팀 전체", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-83d24619", date: "2026-07-03", time: "08:10", title: "제품 교육 - 유성진", cat: "교육", memo: "장소 화상회의 · 참석 MR팀 전체", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-0b3b7de6", date: "2026-07-08", time: "09:00", title: "MR팀 전체회의", cat: "회의", memo: "장소 화상회의 · 참석 MR팀 전체", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-532f01ca", date: "2026-07-10", time: "10:00", title: "부사장 대면회의", cat: "회의", memo: "장소 부사장실 · 참석 실장,팀장", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-ae3c548b", date: "2026-07-13", time: "", title: "수도권 팀 전략회의", cat: "회의", memo: "실적 중간 점검 · 장소 화상회의 · 참석 수도권팀 전체", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-3a8fbe2c", date: "2026-07-15", time: "08:30", title: "7월 목표 진행 상황 브리핑", cat: "회의", memo: "장소 화상회의 · 참석 수도권팀", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-ad83bc94", date: "2026-07-22", time: "14:00", title: "MR 대면회의", cat: "회의", memo: "장소 부사장님실 · 참석 실장, 각 팀장", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-38ad53b0", date: "2026-07-30", time: "08:20", title: "수도권팀 마감 보고", cat: "회의", memo: "마감보고 및 8월 계획 · 장소 화상회의 · 참석 MR팀 전체", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-9717016f", date: "2026-08-05", time: "", title: "7월 실적 리뷰", cat: "기타", memo: "7월 실적 리뷰 및 8월 영업계획 · 장소 본사 · 참석 MR팀장", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-4d35ff4e", date: "2026-08-06", time: "", title: "성진욱 팀장 생일", cat: "기타", memo: "참석 MR팀 전체", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-5f0fe138", date: "2026-08-09", time: "", title: "제성규 주임 생일", cat: "기타", memo: "참석 MR팀 전체", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-2b932bf2", date: "2026-08-11", time: "09:30", title: "수도권팀 오프라인 회의", cat: "회의", memo: "7월 리뷰 및 8월 전략 회의 · 장소 본사 · 참석 MR팀 전체", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-776c27e1", date: "2026-08-12", time: "", title: "부사장 회의", cat: "회의", memo: "장소 본사 · 참석 MR실장 및 팀장", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-ae2c5e0b", date: "2026-08-12", time: "08:20", title: "cp 규정 안내", cat: "교육", memo: "김효중 팀장 주관 제품설명회 식대 바뀐 규정 교육 · 장소 화상회의 · 참석 MR팀 전체", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-df11fdb0", date: "2026-08-13", time: "09:30", title: "중남부팀 회의", cat: "회의", memo: "장소 부산 · 참석 중남부팀", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-06834d33", date: "2026-08-26", time: "", title: "부사장 회의", cat: "회의", memo: "장소 본사 · 참석 MR실장및 팀장", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-bced0c03", date: "2026-08-28", time: "18:00", title: "8월 예상 매출 송부", cat: "기타", memo: "MR실 안내 — 8월 처방통계 마감 일정. · 참석 MR팀 전체", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-e0314108", date: "2026-08-31", time: "18:00", title: "8월 처방통계 입력 마감", cat: "기타", memo: "확인 사항 / - 거래처 등급설정: 8월 폐업처·이탈처 체크 / - 처방통계: 누락 없이 입력 / - 신규거래처: 처방사진 빠짐없이 전송 · 참석 MR팀 전체", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-b2ce9312", date: "2026-09-01", time: "11:00", title: "9월 견본품 신청 마감 (1차)", cat: "기타", memo: "신청 품목: 판촉물, 샘플, 의약품, 디스펜서, 여행키트 / 9/21부터 추석연휴로 모든 배송이 어려울 수 있으니 9월 초에 미리 신청. · 참석 MR팀 전체", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-a3e6b18d", date: "2026-09-01", time: "14:00", title: "8월 마감 매출 송부", cat: "기타", memo: "MR실 안내 — 8월 처방통계 마감 일정. · 참석 MR팀 전체", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-4099c755", date: "2026-09-04", time: "", title: "MR실 워크샵 (1일차)", cat: "기타", memo: "9/4~9/5 1박 2일 워크샵. · 장소 대부도 · 참석 MR실 전체", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-5cc73603", date: "2026-09-05", time: "", title: "MR실 워크샵 (2일차)", cat: "기타", memo: "9/4~9/5 1박 2일 워크샵. · 장소 대부도 · 참석 MR실 전체", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-7b5b72a3", date: "2026-09-07", time: "", title: "영업회의 (성공사례 발표)", cat: "기타", memo: "성공사례 발표. · 참석 실장", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-4399f0bb", date: "2026-09-09", time: "14:00", title: "부사장님 회의", cat: "회의", memo: "참석 실장, 각 팀장", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-de71a845", date: "2026-09-15", time: "11:00", title: "9월 견본품 신청 마감 (2차)", cat: "기타", memo: "신청 품목: 판촉물, 샘플, 의약품, 디스펜서, 여행키트 / 9/21부터 추석연휴로 모든 배송이 어려울 수 있으니 9월 초에 미리 신청. · 참석 MR팀 전체", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-d9662d72", date: "2026-09-19", time: "08:30", title: "가멕스 전시회 (토)", cat: "기타", memo: "9/19~9/20 전시회 · 08:30~18:00. 토요일 참석: 성진욱, 송진영, 김무영, 이현욱 · 참석 성진욱, 송진영, 김무영, 이현욱", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-e0bcc906", date: "2026-09-20", time: "08:30", title: "가멕스 전시회 (일)", cat: "기타", memo: "9/19~9/20 전시회 · 08:30~18:00. 일요일 참석: 제성규, 이승엽, 김태홍 · 참석 제성규, 이승엽, 김태홍", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-3a941271", date: "2026-09-23", time: "14:00", title: "부사장님 회의", cat: "회의", memo: "참석 실장, 각 팀장", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-c2641fb6", date: "2026-10-08", time: "", title: "인센티브 조정 시작", cat: "기타", memo: "인센티브 조정 10/8~10/13 · 13일 확정 · 참석 MR팀 전체", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-2740ed87", date: "2026-10-13", time: "", title: "인센티브 확정", cat: "기타", memo: "인센티브 조정 10/8~10/13 · 13일 확정 · 참석 MR팀 전체", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-941c1403", date: "2026-10-14", time: "", title: "중남부팀 회의", cat: "회의", memo: "참석 중남부팀", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-bf1fd3e1", date: "2026-10-14", time: "14:00", title: "부사장님 회의", cat: "회의", memo: "정기 회의 — 매월 둘째·넷째 수요일. 변동 시 해당 일정만 수정. · 참석 실장, 각 팀장", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-ecc82e5a", date: "2026-10-19", time: "", title: "수도권팀 회의", cat: "회의", memo: "참석 수도권팀 전체", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-aa4d56f9", date: "2026-10-20", time: "08:20", title: "거래처정보조사 가이드 화상회의 (본부 배포)", cat: "회의", memo: "장소 화상회의 · 참석 MR팀 전체", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-f618b9ae", date: "2026-10-21", time: "14:00", title: "부사장님 회의", cat: "회의", memo: "정기 회의 — 매월 둘째·넷째 수요일. 변동 시 해당 일정만 수정. · 참석 실장, 각 팀장", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-03ee9a50", date: "2026-11-03", time: "11:00", title: "11월 견본품 신청 마감 (1차)", cat: "기타", memo: "신청 품목: 판촉물, 샘플, 의약품, 디스펜서, 여행키트 / MR 타계정 입력: 샘플, 디스펜서 · 참석 MR팀 전체", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-27aff559", date: "2026-11-07", time: "", title: "김무영 주임 생일", cat: "기타", memo: "참석 MR팀 전체", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-d1a378e1", date: "2026-11-11", time: "14:00", title: "부사장님 회의", cat: "회의", memo: "정기 회의 — 매월 둘째·넷째 수요일. 변동 시 해당 일정만 수정. · 참석 실장, 각 팀장", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-d96a5d05", date: "2026-11-17", time: "11:00", title: "11월 견본품 신청 마감 (2차)", cat: "기타", memo: "신청 품목: 판촉물, 샘플, 의약품, 디스펜서, 여행키트 / MR 타계정 입력: 샘플, 디스펜서 · 참석 MR팀 전체", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-2c91ca6e", date: "2026-11-25", time: "14:00", title: "부사장님 회의", cat: "회의", memo: "정기 회의 — 매월 둘째·넷째 수요일. 변동 시 해당 일정만 수정. · 참석 실장, 각 팀장", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-94a94504", date: "2026-12-09", time: "14:00", title: "부사장님 회의", cat: "회의", memo: "정기 회의 — 매월 둘째·넷째 수요일. 변동 시 해당 일정만 수정. · 참석 실장, 각 팀장", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-3631aa12", date: "2026-12-11", time: "14:00", title: "MR실 워크샵 및 송년회", cat: "회의", memo: "■ 진행 순서 / 1. PM 내년도 사업계획 공유 및 집체교육 / 2. 담당자별 실적 보고 및 내년도 계획 발표 (1인 5분 내외) / 3. 송년회 만찬 (장소 추후 공지) / 4. 만찬 후 해산 / 전원 참석 부탁드립니다. · 장소 본사 (회의실 추후 공지) · 참석 MR팀 전체", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-2c98ba33", date: "2026-12-23", time: "14:00", title: "부사장님 회의", cat: "회의", memo: "정기 회의 — 매월 둘째·넷째 수요일. 변동 시 해당 일정만 수정. · 참석 실장, 각 팀장", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-94e2fcec", date: "2027-01-13", time: "14:00", title: "부사장님 회의", cat: "회의", memo: "정기 회의 — 매월 둘째·넷째 수요일. 변동 시 해당 일정만 수정. · 참석 실장, 각 팀장", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-a527a7a1", date: "2027-01-27", time: "14:00", title: "부사장님 회의", cat: "회의", memo: "정기 회의 — 매월 둘째·넷째 수요일. 변동 시 해당 일정만 수정. · 참석 실장, 각 팀장", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-2d4026eb", date: "2027-02-10", time: "14:00", title: "부사장님 회의", cat: "회의", memo: "정기 회의 — 매월 둘째·넷째 수요일. 변동 시 해당 일정만 수정. · 참석 실장, 각 팀장", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-422194e5", date: "2027-02-24", time: "14:00", title: "부사장님 회의", cat: "회의", memo: "정기 회의 — 매월 둘째·넷째 수요일. 변동 시 해당 일정만 수정. · 참석 실장, 각 팀장", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-a31a447f", date: "2027-03-10", time: "14:00", title: "부사장님 회의", cat: "회의", memo: "정기 회의 — 매월 둘째·넷째 수요일. 변동 시 해당 일정만 수정. · 참석 실장, 각 팀장", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-9cd56226", date: "2027-03-24", time: "14:00", title: "부사장님 회의", cat: "회의", memo: "정기 회의 — 매월 둘째·넷째 수요일. 변동 시 해당 일정만 수정. · 참석 실장, 각 팀장", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-6f891143", date: "2027-04-14", time: "14:00", title: "부사장님 회의", cat: "회의", memo: "정기 회의 — 매월 둘째·넷째 수요일. 변동 시 해당 일정만 수정. · 참석 실장, 각 팀장", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-e3752778", date: "2027-04-28", time: "14:00", title: "부사장님 회의", cat: "회의", memo: "정기 회의 — 매월 둘째·넷째 수요일. 변동 시 해당 일정만 수정. · 참석 실장, 각 팀장", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-04136caa", date: "2027-05-12", time: "14:00", title: "부사장님 회의", cat: "회의", memo: "정기 회의 — 매월 둘째·넷째 수요일. 변동 시 해당 일정만 수정. · 참석 실장, 각 팀장", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-875ce8e8", date: "2027-05-26", time: "14:00", title: "부사장님 회의", cat: "회의", memo: "정기 회의 — 매월 둘째·넷째 수요일. 변동 시 해당 일정만 수정. · 참석 실장, 각 팀장", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-11961e8d", date: "2027-06-09", time: "14:00", title: "부사장님 회의", cat: "회의", memo: "정기 회의 — 매월 둘째·넷째 수요일. 변동 시 해당 일정만 수정. · 참석 실장, 각 팀장", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-a0455ebd", date: "2027-06-23", time: "14:00", title: "부사장님 회의", cat: "회의", memo: "정기 회의 — 매월 둘째·넷째 수요일. 변동 시 해당 일정만 수정. · 참석 실장, 각 팀장", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-204cf971", date: "2027-07-14", time: "14:00", title: "부사장님 회의", cat: "회의", memo: "정기 회의 — 매월 둘째·넷째 수요일. 변동 시 해당 일정만 수정. · 참석 실장, 각 팀장", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-43ef775b", date: "2027-07-28", time: "14:00", title: "부사장님 회의", cat: "회의", memo: "정기 회의 — 매월 둘째·넷째 수요일. 변동 시 해당 일정만 수정. · 참석 실장, 각 팀장", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-e368b4b4", date: "2027-08-11", time: "14:00", title: "부사장님 회의", cat: "회의", memo: "정기 회의 — 매월 둘째·넷째 수요일. 변동 시 해당 일정만 수정. · 참석 실장, 각 팀장", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-6f564cf5", date: "2027-08-25", time: "14:00", title: "부사장님 회의", cat: "회의", memo: "정기 회의 — 매월 둘째·넷째 수요일. 변동 시 해당 일정만 수정. · 참석 실장, 각 팀장", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-c9c2642b", date: "2027-09-08", time: "14:00", title: "부사장님 회의", cat: "회의", memo: "정기 회의 — 매월 둘째·넷째 수요일. 변동 시 해당 일정만 수정. · 참석 실장, 각 팀장", notify: false, readonly: true, source: "MR 팀 포털" },
+    { id: "erp-55d6a5be", date: "2027-09-22", time: "14:00", title: "부사장님 회의", cat: "회의", memo: "정기 회의 — 매월 둘째·넷째 수요일. 변동 시 해당 일정만 수정. · 참석 실장, 각 팀장", notify: false, readonly: true, source: "MR 팀 포털" },
+  ];
+  /* ---- MR 팀 포털 일정 합치기 ---- */
+  function portalSchedKey(s) {
+    return String(s && s.date || '') + '|' + String(s && s.title || '').replace(/\s+/g, '').toLowerCase();
+  }
+  function mergePortalSchedules(items) {
+    var list = (items || []).slice();
+    var seen = {}, exhibitionDates = {};
+    list.forEach(function (s) {
+      if (!s) return;
+      seen[portalSchedKey(s)] = true;
+      if (s.source === '전시회 참석') exhibitionDates[s.date] = true;
+    });
+    PORTAL_SCHEDULES.forEach(function (s) {
+      /* 같은 날 이미 전시회 참석 일정(전시회 화면)이 있으면 포털의 전시회 일정은 넣지 않는다 */
+      if (exhibitionDates[s.date] && String(s.title || '').indexOf('전시회') >= 0) return;
+      if (seen[portalSchedKey(s)]) return;
+      seen[portalSchedKey(s)] = true;
+      list.push(s);
+    });
+    return list;
+  }
   function loadSchedules() {
     seedSchedules();
     var ids = readJSON(SCHED_INDEX, []) || [];
@@ -600,6 +697,8 @@
     if (LIVE && typeof window.PLUS_LIVE_SCHEDULES === 'function') {
       try { items = items.concat(window.PLUS_LIVE_SCHEDULES() || []); } catch (e) {}
     }
+    /* 포털 복사 일정(PORTAL_SCHEDULES) — 전시회 참석과 겹치면 포털 쪽을 거른다 */
+    items = mergePortalSchedules(items);
     return items.sort(function (a, b) {
       return (a.date + (a.time || '99:99')).localeCompare(b.date + (b.time || '99:99'));
     });
