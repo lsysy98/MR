@@ -1403,7 +1403,9 @@
     wrapped.__plusWrapped = true;
     window.setActiveView = wrapped;
   }
-  /* ================= v5: 히어로 ‘보고 완료 n/7’ + 7인 상태 도트 ================= */
+  /* ================= v5: 히어로 ‘보고 완료 n/6’ + 7인 상태 도트 =================
+     분모는 연차자를 뺀 실제 보고 대상 인원(전체 − 연차)이다.
+     예) 7명 중 연차 1명·완료 4명 → 보고 완료 4/6 · 연차 1. 전원 연차면 ‘전원 연차’. */
   function v5Period() {
     var b = document.querySelector('.period-switch [data-period][aria-pressed="true"]');
     return b ? b.dataset.period : 'day';
@@ -1423,8 +1425,17 @@
       if (st === 'leave') leave++;
       dots += '<i class="st-' + st + '" title="' + esc(n) + '"></i>';
     });
-    var html = '<span class="v5-hp-label">보고 완료<b>' + done + '</b><i>/' + names.length + '</i>' +
-      (leave ? ' <i>· 연차 ' + leave + '</i>' : '') + '</span>' +
+    var reportable = names.length - leave;
+    var label;
+    if (reportable > 0) {
+      label = '보고 완료<b>' + done + '</b><i>/' + reportable + '</i>' +
+        (leave ? ' <i>· 연차 ' + leave + '</i>' : '');
+    } else if (names.length) {
+      label = '전원 연차<i>· ' + leave + '명</i>';
+    } else {
+      label = '보고 완료<b>0</b><i>/0</i>';
+    }
+    var html = '<span class="v5-hp-label">' + label + '</span>' +
       '<span class="v5-dots" aria-hidden="true">' + dots + '</span>';
     if (!box) { box = document.createElement('div'); box.className = 'v5-hero-progress'; host.appendChild(box); }
     if (box.dataset.sig !== html) { box.innerHTML = html; box.dataset.sig = html; }

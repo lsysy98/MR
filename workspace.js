@@ -188,10 +188,15 @@
       if (completionLoadError) completion.textContent = '완료 현황 연결 확인 필요';
       else {
         var stats = completionStats();
-        var count = document.createElement('b');
-        count.textContent = stats.done.length + ' / ' + ownerNames.length;
-        completion.append('보고 완료 ', count);
-        if (stats.leave.length) completion.append(' · 연차 ' + stats.leave.length);
+        var reportableCount = ownerNames.length - stats.leave.length;
+        if (ownerNames.length && reportableCount <= 0) {
+          completion.append('전원 연차');
+        } else {
+          var count = document.createElement('b');
+          count.textContent = stats.done.length + ' / ' + Math.max(0, reportableCount);
+          completion.append('보고 완료 ', count);
+          if (stats.leave.length) completion.append(' · 연차 ' + stats.leave.length);
+        }
       }
     } else completion.textContent = '주간 합계';
     decorateOwners(byId('todayOwnerCards'), false);

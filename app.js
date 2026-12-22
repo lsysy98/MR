@@ -2352,7 +2352,12 @@ function renderCompletionPanel() {
   }
 
   var stats = completionStats();
-  if (completionCount) completionCount.textContent = "완료 " + stats.done.length + "/" + ownerNames.length;
+  if (completionCount) {
+    var reportableCount = ownerNames.length - stats.leave.length;
+    completionCount.textContent = (ownerNames.length && reportableCount <= 0)
+      ? "전원 연차"
+      : "완료 " + stats.done.length + "/" + Math.max(0, reportableCount);
+  }
   if (completionMissing) completionMissing.textContent = "";
   if (dayScreenshotBtn) {
     dayScreenshotBtn.textContent = shouldCaptureWeeklyForDate(selectedTeamDate) ? "주간 캡쳐 저장" : "스크린샷 저장";
@@ -5058,8 +5063,12 @@ function makeTeamScreenshot(period, range, weekStart) {
   } else {
     text("담당자별 보고", 22, 241, 14, colors.text, 700);
   }
-  var completionLabel = "보고 완료 " + stats.done.length + " / " + ownerNames.length;
-  if (stats.leave.length) completionLabel += " · 연차 " + stats.leave.length;
+  /* 분모는 연차자를 뺀 보고 대상 인원 — 7명 중 연차 1명·완료 4명 → 보고 완료 4 / 6 · 연차 1 */
+  var reportableCount = ownerNames.length - stats.leave.length;
+  var completionLabel = (ownerNames.length && reportableCount <= 0)
+    ? "전원 연차"
+    : "보고 완료 " + stats.done.length + " / " + Math.max(0, reportableCount);
+  if (stats.leave.length && reportableCount > 0) completionLabel += " · 연차 " + stats.leave.length;
   text(isWeek ? "총 " + summary.total.count + "건" : completionLabel,
     width - 22, pace ? 305 : 241, 12, isWeek ? colors.muted : colors.done, 600, 220, "right");
 
