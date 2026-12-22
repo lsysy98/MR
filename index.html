@@ -2497,13 +2497,13 @@
   <link rel="stylesheet" href="workspace.css?v=20261209-pace-v4">
   <link rel="stylesheet" href="guide.css?v=2">
   <link rel="stylesheet" href="crm-report.css?v=20261123">
-  <link rel="stylesheet" href="theme-v4.css?v=20261222-plus13">
-  <link rel="stylesheet" href="theme-v6.css?v=20261222-plus13">
-  <link rel="stylesheet" href="theme-v7.css?v=20261222-plus13">
-  <link rel="stylesheet" href="v18.css?v=20261222-plus13">
-  <link rel="stylesheet" href="plus.css?v=20261222-plus13">
-  <link rel="stylesheet" href="rollover.css?v=20261222-plus13">
-  <link rel="stylesheet" href="dock.css?v=20261222-plus13">
+  <link rel="stylesheet" href="theme-v4.css?v=20261222-plus12">
+  <link rel="stylesheet" href="theme-v6.css?v=20261222-plus12">
+  <link rel="stylesheet" href="theme-v7.css?v=20261222-plus12">
+  <link rel="stylesheet" href="v18.css?v=20261222-plus12">
+  <link rel="stylesheet" href="plus.css?v=20261222-plus12">
+  <link rel="stylesheet" href="rollover.css?v=20261222-plus12">
+  <link rel="stylesheet" href="dock.css?v=20261222-plus12">
 </head>
 <body class="view-today workspace crm-workspace">
   <header class="workspace-topbar">
@@ -2775,24 +2775,36 @@
       </section>
     </section>
     <section class="analytics-panel" id="analyticsPanel" aria-labelledby="analyticsTitle">
-      <h2 id="analyticsTitle" class="sr-only">실적·분석</h2>
-      <div class="an-ctrl">
-        <label class="an-owner-wrap">
-          <span class="sr-only">담당자 선택</span>
-          <select id="analyticsOwner" class="an-owner" aria-label="담당자 선택"></select>
-        </label>
-        <div class="an-stepper" role="group" aria-label="통계 수거 기준 월">
-          <button type="button" id="analyticsPrevMonth" aria-label="이전 달" title="이전 달">‹</button>
+      <div class="analytics-toolbar">
+        <h2 id="analyticsTitle">실적 분석</h2>
+        <div class="period-navigation month-control">
+          <button class="btn icon-only" type="button" id="analyticsPrevMonth" aria-label="이전 월" title="이전 월"><i data-icon="chevron-left" aria-hidden="true"></i></button>
           <div class="month-picker-shell">
             <input class="month-picker-input" id="analyticsMonth" type="month" aria-label="분석 기준 월">
-            <button type="button" id="analyticsMonthLabel" class="an-month-label" title="월 선택" aria-label="분석 기준 월 선택"></button>
+            <button class="month-picker-label" id="analyticsMonthLabel" type="button" title="월 선택" aria-label="분석 기준 월 선택"></button>
           </div>
-          <button type="button" id="analyticsNextMonth" aria-label="다음 달" title="다음 달">›</button>
+          <button class="btn icon-only" type="button" id="analyticsNextMonth" aria-label="다음 월" title="다음 월"><i data-icon="chevron-right" aria-hidden="true"></i></button>
         </div>
       </div>
-      <div class="an-body" id="analyticsBody"></div>
-      <p class="analytics-empty" id="analyticsEmpty" hidden></p>
-      <p class="an-cap" id="analyticsCaption"></p>
+      <div class="analytics-controls">
+        <div class="seg" role="group" aria-label="실적 집계 기준">
+          <button type="button" data-analytics-group="owner" class="active" aria-pressed="true">개인별</button>
+          <button type="button" data-analytics-group="branch" aria-pressed="false">지점별</button>
+        </div>
+        <span class="analytics-basis">통계 수거 월 기준</span>
+      </div>
+      <label class="analytics-owner-filter" id="analyticsOwnerFilter" hidden>
+        <span>담당자</span>
+        <select id="analyticsOwner" aria-label="분석 담당자"><option value="">전체 담당자</option></select>
+      </label>
+      <div class="analytics-summary" id="analyticsSummary" aria-label="월별 실적 합계"></div>
+      <div class="analytics-list-heading"><h3 id="analyticsGroupTitle">담당자별 실적</h3><span id="analyticsGroupCount"></span></div>
+      <p class="sr-only" id="analyticsCaption">월별 실적</p>
+      <div class="analytics-list-scroll" tabindex="0" aria-label="실적 목록">
+        <div class="analytics-column-head" aria-hidden="true"><span>담당자 / 지점</span><div class="analytics-metrics"><span>전체 금액 · 건수</span><span>신규 · 건수</span><span>매출증대 · 건수</span></div><span></span></div>
+        <div id="analyticsRows" aria-describedby="analyticsCaption"></div>
+      </div>
+      <p class="analytics-empty" id="analyticsEmpty" hidden>선택한 월의 보고가 없습니다.</p>
     </section>
     <section id="salesPlanPanel" aria-labelledby="salesPlanTitle">
       <div class="plan-toolbar"><h2 id="salesPlanTitle">영업계획서</h2><div class="plan-month-nav"><button id="planPrevMonth" class="btn icon-only" type="button" aria-label="이전 달" title="이전 달"><svg width="16" height="16" aria-hidden="true"><use href="assets/workspace-icons.svg#chevron-left"></use></svg></button><input id="planMonth" type="month" value="2026-10" min="2026-10" aria-label="계획 월"><button id="planNextMonth" class="btn icon-only" type="button" aria-label="다음 달" title="다음 달"><svg width="16" height="16" aria-hidden="true"><use href="assets/workspace-icons.svg#chevron-right"></use></svg></button></div></div>
@@ -3120,18 +3132,18 @@
       <footer><button class="btn primary" type="button" id="notificationEnable" disabled>알림 받기</button><div class="tools-actions"><button class="btn" type="button" id="notificationTest" disabled>시험 알림</button><button class="btn" type="button" id="notificationDisable" disabled>이 기기 알림 해제</button></div></footer>
     </section>
   </div>
-  <script src="app.js?v=20261222-plus13"></script>
+  <script src="app.js?v=20261222-plus12"></script>
   <script src="site-tools.js?v=20260918-notifications-4"></script>
   <script src="branch-headquarters.js?v=20260929-all-owner-branches"></script>
-  <script src="analytics.js?v=20261222-plus13"></script>
-  <script src="workspace.js?v=20261222-plus13"></script>
+  <script src="analytics.js?v=20261123-collection-label"></script>
+  <script src="workspace.js?v=20261222-plus12"></script>
   <link rel="stylesheet" href="sales-plan.css?v=20261018">
   <script src="sales-plan-clients.js?v=20261018"></script>
   <script src="sales-plan.js?v=20261103-team-goals"></script>
-  <script src="crm-report.js?v=20261222-plus13"></script>
-  <script src="plus-live.js?v=20261222-plus13"></script>
-  <script src="plus.js?v=20261222-plus13"></script>
-  <script src="rollover.js?v=20261222-plus13"></script>
+  <script src="crm-report.js?v=20261222-plus12"></script>
+  <script src="plus-live.js?v=20261222-plus12"></script>
+  <script src="plus.js?v=20261222-plus12"></script>
+  <script src="rollover.js?v=20261222-plus12"></script>
   <div class="plus-alert-overlay" id="plusAlertOverlay" aria-hidden="true"></div>
   <div class="plus-alert-overlay" id="plusDayOverlay" aria-hidden="true"></div>
   <div class="plus-alert-overlay" id="plusFormOverlay" aria-hidden="true"></div>
