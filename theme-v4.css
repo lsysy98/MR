@@ -767,6 +767,7 @@ body.workspace .flag-badge svg { width: 10px; height: 10px; flex: none; }
 
 /* 펼쳤을 때만 .report-actions 안에 조용히 나타나는 토글 (켜짐: 빨간 채움) */
 body.workspace .report-card .report-actions .btn.flag-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
   margin-right: auto;
   min-height: 30px; padding: 0 10px;
   font-size: 12px; font-weight: 650;
