@@ -60,6 +60,19 @@ module.exports = async function handler(req, res) {
     const action = req.method === 'POST' ? 'create' : req.method === 'DELETE' ? 'delete' : 'update';
     const expected = action === 'create' ? null : Number(item.expectedUpdatedAt);
     if (action !== 'create' && (!Number.isSafeInteger(expected) || expected < 0)) throw new Error('report_conflict');
+    const lowFlagMissingMessage = '1만 이하 표시 저장 설정(SQL)이 아직 적용되지 않았습니다. Supabase SQL Editor에서 add-low-amount-flag.sql을 실행한 뒤 다시 시도해주세요.';
+    const touchesLowAmountFlag = action !== 'delete' && Object.prototype.hasOwnProperty.call(item, 'lowAmountFlag');
+    // SQL 적용 전에는 RPC를 부르기 전에 막는다(저장된 척하거나 updated_at만 바뀌지 않게).
+    if (touchesLowAmountFlag) {
+      let columnReady = true;
+      try {
+        await supabase(`reports?select=id,low_amount_flag&id=eq.${encodeURIComponent(item.id)}&limit=1`);
+      } catch (error) {
+        if (['42703', 'PGRST204', 'PGRST205'].includes(error.code) || /low_amount_flag/i.test(error.message || '')) columnReady = false;
+        else throw error;
+      }
+      if (!columnReady) throw new Error(lowFlagMissingMessage);
+    }
     const result = await supabase('rpc/mutate_report_safe', {
       method: 'POST',
       body: JSON.stringify({
@@ -69,10 +82,10 @@ module.exports = async function handler(req, res) {
       })
     });
     // lowAmountFlag를 보냈는데 DB(SQL 마이그레이션)가 아직 준비되지 않아 저장되지 않았다면 성공으로 속이지 않는다.
-    if (action !== 'delete' && Object.prototype.hasOwnProperty.call(item, 'lowAmountFlag')) {
+    if (touchesLowAmountFlag) {
       const row = result && result.row;
       if (!row || !Object.prototype.hasOwnProperty.call(row, 'low_amount_flag') || Boolean(row.low_amount_flag) !== Boolean(item.lowAmountFlag)) {
-        throw new Error('1만 이하 표시 저장 설정(SQL)이 아직 적용되지 않았습니다. Supabase SQL Editor에서 add-low-amount-flag.sql을 실행한 뒤 다시 시도해주세요.');
+        throw new Error(lowFlagMissingMessage);
       }
     }
     // The SQL trigger queues the exact committed version, including deletes and retries.
