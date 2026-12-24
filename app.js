@@ -1930,6 +1930,15 @@ async function togglePrescription(item) {
   reports = reports.map(function(report) { return report.id === saved.id ? saved : report; });
   render();
 }
+async function toggleLowAmountFlag(item) {
+  var next = !item.lowAmountFlag;
+  var saved = await api("PATCH", { id: item.id, expectedUpdatedAt: item.updatedAt, lowAmountFlag: next, actor: ownerInput.value });
+  if (Boolean(saved.lowAmountFlag) !== next) {
+    throw new Error("1만 이하 표시 저장 설정(SQL)이 아직 적용되지 않았습니다. Supabase SQL Editor에서 add-low-amount-flag.sql을 실행한 뒤 다시 시도해주세요.");
+  }
+  reports = reports.map(function(report) { return report.id === saved.id ? saved : report; });
+  render();
+}
 
 function summarize(items) {
   var result = {
@@ -3610,9 +3619,29 @@ function prescriptionButton(item) {
   });
   return button;
 }
+var LOW_AMOUNT_BADGE_TEXT = "신규 불확실";
+var LOW_AMOUNT_TAG_ICON = '<svg class="ic-tag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.6 13.4 12 22 2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.4" fill="currentColor" stroke="none"/></svg>';
+var LOW_AMOUNT_CHECK_ICON = '<svg class="ic-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
+var LOW_AMOUNT_BADGE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
+function lowAmountFlagButton(item) {
+  var button = document.createElement("button");
+  button.type = "button";
+  button.className = "btn flag-btn" + (item.lowAmountFlag ? " is-on" : "");
+  button.setAttribute("aria-pressed", item.lowAmountFlag ? "true" : "false");
+  button.innerHTML = LOW_AMOUNT_TAG_ICON + LOW_AMOUNT_CHECK_ICON + '<span class="flag-btn-text"></span>';
+  button.querySelector(".flag-btn-text").textContent = item.lowAmountFlag ? "1만 이하 해제" : "1만 이하 표시";
+  button.addEventListener("click", function(e) {
+    e.stopPropagation();
+    toggleLowAmountFlag(item).catch(function(error) {
+      status("1만 이하 표시 변경 실패: " + error.message, "error");
+      toast(error.message);
+    });
+  });
+  return button;
+}
 function reportCard(item, index) {
   var card = document.createElement("div");
-  card.className = "report-card " + typeClass(item.type) + (openedReportId === item.id ? " open" : "");
+  card.className = "report-card " + typeClass(item.type) + (item.lowAmountFlag ? " is-flagged" : "") + (openedReportId === item.id ? " open" : "");
   card.dataset.reportId = item.id;
   card.addEventListener("click", function() {
     openedReportId = openedReportId === item.id ? "" : item.id;
@@ -3666,9 +3695,17 @@ function reportCard(item, index) {
   prescriptionState.textContent = item.prescriptionDone ? "통계입력 완료" : "미완료";
   bottomLeft.appendChild(badge);
   bottomLeft.appendChild(prescriptionState);
+  if (item.lowAmountFlag) {
+    var flagBadge = document.createElement("span");
+    flagBadge.className = "flag-badge";
+    flagBadge.innerHTML = LOW_AMOUNT_BADGE_ICON + '<span class="flag-badge-text"></span>';
+    flagBadge.querySelector(".flag-badge-text").textContent = LOW_AMOUNT_BADGE_TEXT;
+    bottomLeft.appendChild(flagBadge);
+  }
 
   var actions = document.createElement("div");
   actions.className = "report-actions";
+  actions.appendChild(lowAmountFlagButton(item));
   actions.appendChild(prescriptionButton(item));
 
   var edit = document.createElement("button");

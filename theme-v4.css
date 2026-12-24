@@ -734,3 +734,73 @@ body.workspace .app-credit { border-top: 1px solid rgba(24, 24, 27, .07); color:
 @media (prefers-reduced-motion: reduce) {
   body.workspace .owner-card, body.workspace .btn, body.workspace .plus-sched-item { transition: none; }
 }
+
+/* ---------- 1만 이하 신규 불확실 수동 표시 (lowAmountFlag) ---------- */
+/* 접힌 카드가 꺼져 있을 때는 이 규칙들이 전혀 걸리지 않아 기존 화면과 100% 동일하다. */
+body.workspace .report-card.is-flagged {
+  background: #FFF5F5;
+  border-color: #E03131;
+  box-shadow: 0 1px 2px rgba(24, 24, 27, .03), 0 12px 24px -20px rgba(224, 49, 49, .5);
+}
+body.workspace .report-card.is-flagged::before {
+  display: block;
+  width: 5px;
+  background: #E03131;
+  transition: width .18s ease;
+}
+body.workspace .report-card.is-flagged.open {
+  border-color: #E03131;
+  box-shadow: 0 1px 2px rgba(24, 24, 27, .04), 0 14px 30px -22px rgba(224, 49, 49, .55);
+}
+body.workspace .report-card.is-flagged .report-number { background: #FEE2E2; color: #B91C1C; }
+
+body.workspace .flag-badge {
+  display: inline-flex; align-items: center; gap: 3px;
+  min-height: 20px; padding: 1px 7px 1px 6px;
+  border-radius: 999px;
+  background: #E03131; color: #fff;
+  font-size: 11.5px; font-weight: 750; letter-spacing: -.015em;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px -2px rgba(224, 49, 49, .55);
+}
+body.workspace .flag-badge svg { width: 10px; height: 10px; flex: none; }
+
+/* 펼쳤을 때만 .report-actions 안에 조용히 나타나는 토글 (켜짐: 빨간 채움) */
+body.workspace .report-actions .flag-btn {
+  margin-right: auto;
+  min-height: 30px; padding: 0 10px;
+  font-size: 12px; font-weight: 650;
+  color: #71717A;
+  background: #fff;
+  border-color: rgba(24, 24, 27, .12);
+  box-shadow: none;
+}
+body.workspace .report-actions .flag-btn:hover:not(:disabled) { background: #FAFAFA; border-color: rgba(24, 24, 27, .2); color: #52525B; }
+body.workspace .flag-btn svg { width: 11px; height: 11px; flex: none; }
+body.workspace .flag-btn .ic-check { display: none; }
+body.workspace .report-actions .flag-btn.is-on {
+  background: #E03131;
+  border-color: #E03131;
+  color: #fff;
+  font-weight: 750;
+  box-shadow: 0 6px 12px -8px rgba(224, 49, 49, .8), inset 0 1px 0 rgba(255, 255, 255, .22);
+}
+body.workspace .report-actions .flag-btn.is-on:hover:not(:disabled) { background: #C92A2A; border-color: #C92A2A; color: #fff; }
+body.workspace .flag-btn.is-on .ic-tag { display: none; }
+body.workspace .flag-btn.is-on .ic-check { display: block; }
+
+@media (max-width: 900px) {
+  body.workspace .report-card.open .report-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    align-items: center;
+    width: 100%;
+    margin-top: 4px;
+    gap: 6px;
+  }
+  body.workspace .report-actions .flag-btn { grid-column: 1 / -1; grid-row: 1; justify-self: start; margin-right: 0; }
+  body.workspace .report-actions > .btn:not(.flag-btn) { grid-row: 2; }
+  body.workspace .report-actions > .btn:nth-child(2) { grid-column: 2; }
+  body.workspace .report-actions > .btn:nth-child(3) { grid-column: 3; }
+  body.workspace .report-actions > .btn:nth-child(4) { grid-column: 4; }
+}

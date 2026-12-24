@@ -35,6 +35,9 @@ alter table public.reports
   add column if not exists success_case text;
 
 alter table public.reports
+  add column if not exists low_amount_flag boolean not null default false;
+
+alter table public.reports
   drop constraint if exists reports_product_check;
 
 create index if not exists reports_report_date_idx on public.reports (report_date);

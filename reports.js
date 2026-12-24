@@ -8,7 +8,8 @@ function fromDb(row) {
     clientCode: row.client_code || '', branchName: row.branch_name || '',
     type: row.type, product: row.product, amount: Number(row.amount),
     collectionYear: row.collection_year, collectionMonth: row.collection_month,
-    prescriptionDone: Boolean(row.prescription_done), successCase: row.success_case || ''
+    prescriptionDone: Boolean(row.prescription_done), successCase: row.success_case || '',
+    lowAmountFlag: Boolean(row.low_amount_flag)
   };
 }
 function reportFields(item, partial) {
@@ -16,15 +17,17 @@ function reportFields(item, partial) {
     date: 'report_date', owner: 'owner', client: 'client', clientCode: 'client_code',
     branchName: 'branch_name', type: 'type', product: 'product', amount: 'amount',
     collectionYear: 'collection_year', collectionMonth: 'collection_month',
-    prescriptionDone: 'prescription_done', successCase: 'success_case'
+    prescriptionDone: 'prescription_done', successCase: 'success_case',
+    lowAmountFlag: 'low_amount_flag'
   };
   const row = { id: item.id };
   for (const [key, column] of Object.entries(fields)) {
-    if (partial && !['prescriptionDone', 'successCase'].includes(key)) continue;
+    if (partial && !['prescriptionDone', 'successCase', 'lowAmountFlag'].includes(key)) continue;
     if (Object.prototype.hasOwnProperty.call(item, key)) row[column] = item[key];
   }
   if ('amount' in row && (!Number.isSafeInteger(row.amount) || row.amount < 0)) throw new Error('invalid_request');
   if ('client_code' in row && typeof row.client_code !== 'string') throw new Error('invalid_request');
+  if ('low_amount_flag' in row && typeof row.low_amount_flag !== 'boolean') throw new Error('invalid_request');
   return row;
 }
 
@@ -65,6 +68,13 @@ module.exports = async function handler(req, res) {
         p_actor: item.actor || item.owner || ''
       })
     });
+    // lowAmountFlag를 보냈는데 DB(SQL 마이그레이션)가 아직 준비되지 않아 저장되지 않았다면 성공으로 속이지 않는다.
+    if (action !== 'delete' && Object.prototype.hasOwnProperty.call(item, 'lowAmountFlag')) {
+      const row = result && result.row;
+      if (!row || !Object.prototype.hasOwnProperty.call(row, 'low_amount_flag') || Boolean(row.low_amount_flag) !== Boolean(item.lowAmountFlag)) {
+        throw new Error('1만 이하 표시 저장 설정(SQL)이 아직 적용되지 않았습니다. Supabase SQL Editor에서 add-low-amount-flag.sql을 실행한 뒤 다시 시도해주세요.');
+      }
+    }
     // The SQL trigger queues the exact committed version, including deletes and retries.
     await retryPendingSalesPlanEvents(supabase, 3);
     return json(res, action === 'create' ? 201 : 200, action === 'delete' ? { ok: true, count: 1 } : fromDb(result.row));
